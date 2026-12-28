@@ -1,37 +1,103 @@
 // Colecciones de series temporales
-//
-// Guion de la lección `tutorial-mongodb-series-temporales`. Ejecuta de principio a fin cada
-// bloque de `bloques/` y, si uno muestra un error como hace la
-// lección, lo imprime y sigue con el siguiente.
-//
-// Copia primero la carpeta de la lección dentro del contenedor y
-// ejecútalo con el servidor arrancado y los datos cargados:
-//
-//     docker cp <carpeta-de-la-lección> mongodb:/tmp/lección
-//     docker compose exec -T mongodb mongosh --quiet brujula /tmp/lección/leccion.js
-//
-// Los datos de partida son los de Brújula; vuelve a cargarlos con
-// `docker compose exec mongodb mongosh --quiet --file /datos/cargar.js`.
+// Los bloques de la lección, en orden, para la consola de mongosh.
 
-const ruta = (relativo) =>
-  require("path").join(require("path").dirname(process.argv[process.argv.length - 1]), relativo);
+// === 1. La misma carga en dos colecciones ===
 
-try { load(ruta("bloques/01.js")) } catch (e) {
-  print("Bloque 1 (la lección lo muestra a propósito): " + e.message)
+db.lecturas_normal.drop()
+db.lecturas_temperatura.drop()
+
+const inicio = ISODate("2025-11-01T00:00:00Z")
+const lecturas = []
+for (let i = 0; i < 30 * 24 * 60; i++) {
+  const lectura = {
+    momento: new Date(inicio.getTime() + i * 60000),
+    meta: { almacen: "zaragoza", sensor: "camara-01" }
+  }
+  if (i % 10 !== 0) {
+    const onda = 4 * Math.sin(2 * Math.PI * i / 1440)
+    lectura.temperatura = Math.round((18 + onda + (i % 7) / 10) * 100) / 100
+  }
+  lecturas.push(lectura)
 }
 
-try { load(ruta("bloques/02.js")) } catch (e) {
-  print("Bloque 2 (la lección lo muestra a propósito): " + e.message)
+db.createCollection("lecturas_temperatura", {
+  timeseries: { timeField: "momento", metaField: "meta", granularity: "minutes" }
+})
+
+db.lecturas_normal.insertMany(lecturas).acknowledged
+db.lecturas_temperatura.insertMany(lecturas).acknowledged
+
+db.lecturas_normal.countDocuments()
+db.lecturas_temperatura.countDocuments()
+
+// === 2. Cuánto ocupa y cuánto tarda ===
+
+db.adminCommand({ fsync: 1 }).ok
+
+const porHora = [
+  { $group: {
+      _id: { $dateTrunc: { date: "$momento", unit: "hour" } },
+      media: { $avg: "$temperatura" }
+  } },
+  { $sort: { _id: 1 } }
+]
+
+function medir(coleccion) {
+  const s = db[coleccion].aggregate([{ $collStats: { storageStats: {} } }])
+    .toArray()[0].storageStats
+  const tiempos = []
+  for (let i = 0; i < 5; i++) {
+    const inicio = Date.now()
+    db[coleccion].aggregate(porHora).toArray()
+    tiempos.push(Date.now() - inicio)
+  }
+  return {
+    bytes_datos: s.storageSize,
+    bytes_indices: s.totalIndexSize,
+    ms: tiempos.sort((a, b) => a - b)[2]
+  }
 }
 
-try { load(ruta("bloques/03.js")) } catch (e) {
-  print("Bloque 3 (la lección lo muestra a propósito): " + e.message)
-}
+console.table({
+  normal: medir("lecturas_normal"),
+  series: medir("lecturas_temperatura")
+})
 
-try { load(ruta("bloques/04.js")) } catch (e) {
-  print("Bloque 4 (la lección lo muestra a propósito): " + e.message)
-}
+db.lecturas_temperatura.aggregate(porHora).toArray().length
 
-try { load(ruta("bloques/05.js")) } catch (e) {
-  print("Bloque 5 (la lección lo muestra a propósito): " + e.message)
-}
+// === 3. Omitir el campo, no guardar null ===
+
+db.getCollectionInfos({ name: "lecturas_temperatura" })[0].options
+
+db.lecturas_temperatura.getIndexes()
+
+db.lecturas_temperatura.countDocuments(
+  { temperatura: { $exists: false } })
+
+db.lecturas_temperatura.countDocuments(
+  { temperatura: { $type: "null" } })
+
+// === 4. Lo que no puedes hacer ===
+
+// Da error a propósito: Cannot perform a non-multi update on a time-series collection
+// Da error a propósito: Cannot perform an update on a time-series collection which updates a field that is not the metaField 'meta'
+// Da error a propósito: Cannot run aggregation on timeseries with namespace brujula.lecturas_temperatura
+// Da error a propósito: brujula.lecturas_validadas: 'timeseries' is not allowed with 'validator'
+db.lecturas_temperatura.updateOne(
+  { "meta.sensor": "camara-01" }, { $set: { "meta.almacen": "huesca" } })
+
+db.lecturas_temperatura.updateMany(
+  { "meta.sensor": "camara-01" }, { $set: { temperatura: 20 } })
+
+db.lecturas_temperatura.watch().tryNext()
+
+db.createCollection("lecturas_validadas", {
+  timeseries: { timeField: "momento" },
+  validator: { temperatura: { $type: "number" } }
+})
+
+// === 5. Borrar lo antiguo automáticamente ===
+
+db.runCommand({ collMod: "lecturas_temperatura", expireAfterSeconds: 90 * 24 * 60 * 60 }).ok
+
+sleep(70000); ({ restantes: db.lecturas_temperatura.countDocuments() })

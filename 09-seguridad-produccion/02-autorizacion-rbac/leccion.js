@@ -1,41 +1,43 @@
 // Autorización y RBAC en MongoDB
-//
-// Guion de la lección `tutorial-mongodb-autorizacion-rbac`. Ejecuta de principio a fin cada
-// bloque de `bloques/` y, si uno muestra un error como hace la
-// lección, lo imprime y sigue con el siguiente.
-//
-// Copia primero la carpeta de la lección dentro del contenedor y
-// ejecútalo con el servidor arrancado y los datos cargados:
-//
-//     docker cp <carpeta-de-la-lección> mongodb:/tmp/lección
-//     docker compose exec -T mongodb mongosh --quiet brujula /tmp/lección/leccion.js
-//
-// Los datos de partida son los de Brújula; vuelve a cargarlos con
-// `docker compose exec mongodb mongosh --quiet --file /datos/cargar.js`.
+// Los bloques de la lección, en orden, para la consola de mongosh.
 
-const ruta = (relativo) =>
-  require("path").join(require("path").dirname(process.argv[process.argv.length - 1]), relativo);
+// === 1. Tres cuentas para la tienda ===
 
-try { load(ruta("bloques/01.js")) } catch (e) {
-  print("Bloque 1 (la lección lo muestra a propósito): " + e.message)
-}
+db.createUser({ user: "web", pwd: passwordPrompt(), roles: ["readWrite"] })
+db.getSiblingDB("admin").createUser(
+  { user: "copias", pwd: passwordPrompt(), roles: ["backup"] })
 
-try { load(ruta("bloques/02.js")) } catch (e) {
-  print("Bloque 2 (la lección lo muestra a propósito): " + e.message)
-}
+// === 2. Una vista que no enseña los correos ===
 
-try { load(ruta("bloques/03.js")) } catch (e) {
-  print("Bloque 3 (la lección lo muestra a propósito): " + e.message)
-}
+db.createView("ventas", "pedidos", [
+  { $lookup: { from: "clientes", localField: "cliente._id",
+               foreignField: "_id", as: "ficha" } },
+  { $project: { fecha: 1, canal: 1, estado: 1, total: 1, ciudad: "$cliente.ciudad",
+                captacion: { $first: "$ficha.captacion" } } }
+])
 
-try { load(ruta("bloques/04.js")) } catch (e) {
-  print("Bloque 4 (la lección lo muestra a propósito): " + e.message)
-}
+db.createRole({
+  role: "lectorVentas",
+  privileges: [{ resource: { db: "brujula", collection: "ventas" }, actions: ["find"] }],
+  roles: []
+})
+db.createUser({ user: "analista", pwd: passwordPrompt(), roles: ["lectorVentas"] })
 
-try { load(ruta("bloques/05.js")) } catch (e) {
-  print("Bloque 5 (la lección lo muestra a propósito): " + e.message)
-}
+// === 3. Probar lo que no pueden hacer ===
 
-try { load(ruta("bloques/06.js")) } catch (e) {
-  print("Bloque 6 (la lección lo muestra a propósito): " + e.message)
-}
+db.getRole("readWrite", { showPrivileges: true }).privileges[0].actions
+
+// === 4. La analista, delante de la vista ===
+
+db.ventas.aggregate([
+  { $match: { estado: { $ne: "Cancelado" } } },
+  { $group: { _id: "$canal", pedidos: { $sum: 1 }, total: { $sum: "$total" } } },
+  { $sort: { total: -1 } }
+])
+db.clientes.findOne()
+
+// === 5. Ver los permisos y quitarlos ===
+
+db.getUser("analista", { showPrivileges: true }).inheritedPrivileges
+db.revokeRolesFromUser("analista", ["lectorVentas"])
+db.getUser("analista", { showPrivileges: true }).inheritedPrivileges

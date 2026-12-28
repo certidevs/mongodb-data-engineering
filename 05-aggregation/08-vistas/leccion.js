@@ -1,41 +1,103 @@
 // Vistas y resultados guardados
-//
-// Guion de la lección `tutorial-mongodb-vistas`. Ejecuta de principio a fin cada
-// bloque de `bloques/` y, si uno muestra un error como hace la
-// lección, lo imprime y sigue con el siguiente.
-//
-// Copia primero la carpeta de la lección dentro del contenedor y
-// ejecútalo con el servidor arrancado y los datos cargados:
-//
-//     docker cp <carpeta-de-la-lección> mongodb:/tmp/lección
-//     docker compose exec -T mongodb mongosh --quiet brujula /tmp/lección/leccion.js
-//
-// Los datos de partida son los de Brújula; vuelve a cargarlos con
-// `docker compose exec mongodb mongosh --quiet --file /datos/cargar.js`.
+// Los bloques de la lección, en orden, para la consola de mongosh.
 
-const ruta = (relativo) =>
-  require("path").join(require("path").dirname(process.argv[process.argv.length - 1]), relativo);
+// === 1. Una vista calcula al leer ===
 
-try { load(ruta("bloques/01.js")) } catch (e) {
-  print("Bloque 1 (la lección lo muestra a propósito): " + e.message)
+// Da error a propósito: Namespace brujula.ventas_mensuales_vista is a view, not a collection
+// Da error a propósito: Namespace brujula.ventas_mensuales_vista is a view, not a collection
+const ventasPorMes = [
+  { $match: { estado: "Entregado" } },
+  { $group: {
+      _id: { $dateTrunc: { date: "$fecha", unit: "month" } },
+      pedidos: { $count: {} },
+      ventas: { $sum: "$total" }
+  } },
+  { $sort: { _id: 1 } }
+]
+
+db.createView("ventas_mensuales_vista", "pedidos", ventasPorMes)
+
+db.ventas_mensuales_vista.find({ _id: { $gte: ISODate("2025-10-01") } })
+
+db.ventas_mensuales_vista.countDocuments()
+
+db.ventas_mensuales_vista.insertOne({ _id: 1 })
+
+db.ventas_mensuales_vista.createIndex({ ventas: 1 })
+
+// === 2. Guardar el resultado con $merge ===
+
+const guardar = { $merge: {
+  into: "ventas_mensuales_guardadas",
+  on: "_id",
+  whenMatched: "replace",
+  whenNotMatched: "insert"
+} }
+
+db.pedidos.aggregate([...ventasPorMes, guardar])
+
+db.pedidos.aggregate([...ventasPorMes, guardar])
+
+db.ventas_mensuales_guardadas.countDocuments()
+
+function diciembre(coleccion) {
+  return db[coleccion].findOne({ _id: ISODate("2025-12-01") }).ventas
 }
 
-try { load(ruta("bloques/02.js")) } catch (e) {
-  print("Bloque 2 (la lección lo muestra a propósito): " + e.message)
+db.pedidos.updateOne(
+  { _id: 56270 }, { $set: { estado: "Devuelto" } })
+
+diciembre("ventas_mensuales_vista")
+
+diciembre("ventas_mensuales_guardadas")
+
+db.pedidos.aggregate([
+  { $match: { fecha: { $gte: ISODate("2025-12-01"), $lt: ISODate("2026-01-01") } } },
+  ...ventasPorMes,
+  guardar
+])
+
+diciembre("ventas_mensuales_guardadas")
+
+db.pedidos.updateOne(
+  { _id: 56270 }, { $set: { estado: "Entregado" } })
+db.pedidos.aggregate([...ventasPorMes, guardar])
+
+// === 3. Reemplazar todo con $out ===
+
+db.ventas_mensuales_reemplazadas.insertOne({ _id: "nota", texto: "esto desaparece" })
+
+db.pedidos.aggregate([...ventasPorMes, { $out: "ventas_mensuales_reemplazadas" }])
+
+db.ventas_mensuales_reemplazadas.countDocuments()
+
+db.ventas_mensuales_reemplazadas.findOne({ _id: "nota" })
+
+// === 4. Cuánto cuesta cada opción ===
+
+function mediana(operacion) {
+  const tiempos = []
+  for (let i = 0; i < 5; i++) {
+    const inicio = Date.now()
+    operacion()
+    tiempos.push(Date.now() - inicio)
+  }
+  return tiempos.sort((a, b) => a - b)[2]
 }
 
-try { load(ruta("bloques/03.js")) } catch (e) {
-  print("Bloque 3 (la lección lo muestra a propósito): " + e.message)
-}
+console.table({
+  "leer la vista": mediana(() => db.ventas_mensuales_vista.find().toArray()),
+  "leer lo guardado": mediana(() => db.ventas_mensuales_guardadas.find().toArray()),
+  "refrescar con $merge": mediana(() =>
+    db.pedidos.aggregate([...ventasPorMes, guardar]).toArray()),
+  "rehacer con $out": mediana(() => db.pedidos.aggregate(
+    [...ventasPorMes, { $out: "ventas_mensuales_reemplazadas" }]).toArray())
+})
 
-try { load(ruta("bloques/04.js")) } catch (e) {
-  print("Bloque 4 (la lección lo muestra a propósito): " + e.message)
-}
+// === 5. Una vista para ocultar campos ===
 
-try { load(ruta("bloques/05.js")) } catch (e) {
-  print("Bloque 5 (la lección lo muestra a propósito): " + e.message)
-}
+db.createView("clientes_publicos", "clientes", [
+  { $project: { nombre: 1, direccion: 1 } }
+])
 
-try { load(ruta("bloques/06.js")) } catch (e) {
-  print("Bloque 6 (la lección lo muestra a propósito): " + e.message)
-}
+db.clientes_publicos.findOne()

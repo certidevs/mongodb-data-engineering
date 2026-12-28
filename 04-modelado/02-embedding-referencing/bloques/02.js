@@ -1,8 +1,0 @@
-db.ficha.drop()
-const producto = db.productos.findOne({ _id: 101 })
-const plantilla = db.resenas.find({}, { _id: 0, producto_id: 0 }).toArray()
-const resenas = Array.from({ length: 1000 }, (_, i) => plantilla[i % plantilla.length])
-db.ficha.insertOne({ ...producto, resenas })
-bsonsize(producto)
-bsonsize(db.ficha.findOne())
-bsonsize(db.ficha.findOne({}, { precio: 1 }))

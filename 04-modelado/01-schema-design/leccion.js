@@ -1,33 +1,32 @@
 // Principios de schema design en MongoDB
-//
-// Guion de la lección `tutorial-mongodb-schema-design`. Ejecuta de principio a fin cada
-// bloque de `bloques/` y, si uno muestra un error como hace la
-// lección, lo imprime y sigue con el siguiente.
-//
-// Copia primero la carpeta de la lección dentro del contenedor y
-// ejecútalo con el servidor arrancado y los datos cargados:
-//
-//     docker cp <carpeta-de-la-lección> mongodb:/tmp/lección
-//     docker compose exec -T mongodb mongosh --quiet brujula /tmp/lección/leccion.js
-//
-// Los datos de partida son los de Brújula; vuelve a cargarlos con
-// `docker compose exec mongodb mongosh --quiet --file /datos/cargar.js`.
+// Los bloques de la lección, en orden, para la consola de mongosh.
 
-const ruta = (relativo) =>
-  require("path").join(require("path").dirname(process.argv[process.argv.length - 1]), relativo);
+// === 1. La carga de trabajo, primero ===
 
-try { load(ruta("bloques/01.js")) } catch (e) {
-  print("Bloque 1 (la lección lo muestra a propósito): " + e.message)
-}
+db.pedidos.countDocuments()
+db.pedidos.countDocuments({
+  fecha: { $gte: ISODate("2025-12-01"), $lt: ISODate("2026-01-01") }
+})
+db.resenas.countDocuments()
 
-try { load(ruta("bloques/02.js")) } catch (e) {
-  print("Bloque 2 (la lección lo muestra a propósito): " + e.message)
-}
+// === 2. De las consultas salen las colecciones ===
 
-try { load(ruta("bloques/03.js")) } catch (e) {
-  print("Bloque 3 (la lección lo muestra a propósito): " + e.message)
-}
+db.pedidos.findOne({ _id: 50001 })
 
-try { load(ruta("bloques/04.js")) } catch (e) {
-  print("Bloque 4 (la lección lo muestra a propósito): " + e.message)
-}
+// === 3. Dos diseños para la ficha de producto ===
+
+const producto = db.productos.findOne({ _id: 101 })
+const resenas = db.resenas.find({ producto_id: 101 }).toArray()
+db.ficha.insertOne({ ...producto, resenas })
+print("A:", bsonsize(producto), "bytes y", resenas.length, "reseñas aparte")
+print("B:", bsonsize(db.ficha.findOne()), "bytes en un documento")
+
+// === 4. Patrones e índices ===
+
+const leidos = (c) => c.explain("executionStats").executionStats.totalDocsExamined
+print(leidos(db.resenas.find({ producto_id: 101 })),
+  leidos(db.productos.find({ categoria: "Calzado" })))
+db.resenas.createIndex({ producto_id: 1 })
+db.productos.createIndex({ categoria: 1 })
+print(leidos(db.resenas.find({ producto_id: 101 })),
+  leidos(db.productos.find({ categoria: "Calzado" })))

@@ -1,37 +1,43 @@
 // Arquitectura de MongoDB
-//
-// Guion de la lección `tutorial-mongodb-arquitectura`. Ejecuta de principio a fin cada
-// bloque de `bloques/` y, si uno muestra un error como hace la
-// lección, lo imprime y sigue con el siguiente.
-//
-// Copia primero la carpeta de la lección dentro del contenedor y
-// ejecútalo con el servidor arrancado y los datos cargados:
-//
-//     docker cp <carpeta-de-la-lección> mongodb:/tmp/lección
-//     docker compose exec -T mongodb mongosh --quiet brujula /tmp/lección/leccion.js
-//
-// Los datos de partida son los de Brújula; vuelve a cargarlos con
-// `docker compose exec mongodb mongosh --quiet --file /datos/cargar.js`.
+// Los bloques de la lección, en orden, para la consola de mongosh.
 
-const ruta = (relativo) =>
-  require("path").join(require("path").dirname(process.argv[process.argv.length - 1]), relativo);
+// === 1. La cadena de conexión ===
 
-try { load(ruta("bloques/01.js")) } catch (e) {
-  print("Bloque 1 (la lección lo muestra a propósito): " + e.message)
-}
+db.getMongo()
 
-try { load(ruta("bloques/02.js")) } catch (e) {
-  print("Bloque 2 (la lección lo muestra a propósito): " + e.message)
-}
+// === 2. Del cliente a mongod ===
 
-try { load(ruta("bloques/03.js")) } catch (e) {
-  print("Bloque 3 (la lección lo muestra a propósito): " + e.message)
-}
+({ proceso: db.serverStatus().process })
+db.getSiblingDB("admin").aggregate([
+  { $currentOp: { allUsers: false, idleConnections: true } },
+  { $match: { "clientMetadata.driver.name": /mongosh|nodejs/ } },
+  { $project: { _id: 0, driver: "$clientMetadata.driver" } }
+]).toArray()
+const h = db.hello();
+({ setName: h.setName,
+  isWritablePrimary: h.isWritablePrimary, hosts: h.hosts })
 
-try { load(ruta("bloques/04.js")) } catch (e) {
-  print("Bloque 4 (la lección lo muestra a propósito): " + e.message)
-}
+// === 3. WiredTiger, la caché y el diario ===
 
-try { load(ruta("bloques/05.js")) } catch (e) {
-  print("Bloque 5 (la lección lo muestra a propósito): " + e.message)
-}
+({
+  motor: db.serverStatus().storageEngine.name,
+  cacheMaxima: db.serverStatus().wiredTiger.cache["maximum bytes configured"]
+})
+
+// === 4. Cuánto ocupa de verdad ===
+
+({
+  datos: db.pedidos.dataSize(),
+  disco: db.pedidos.storageSize()
+})
+const s = db.stats();
+({
+  datos: s.dataSize,
+  disco: s.storageSize,
+  indices: s.indexSize
+})
+
+// === 5. Tu turno ===
+
+db.clientes.dataSize() / db.clientes.storageSize()
+db.pedidos.dataSize() / db.pedidos.storageSize()

@@ -1,6 +1,0 @@
-db.pedidos.createIndex({ estado: 1 })
-db.pedidos.createIndex({ estado: 1, fecha: -1 })
-db.pedidos.createIndex({ "cliente._id": 1 })
-db.pedidos.createIndex({ "cliente._id": 1, fecha: -1 })
-db.pedidos.createIndex({ canal: 1 })
-db.pedidos.createIndex({ total: 1 })

@@ -1,37 +1,32 @@
 // Sharding en MongoDB
-//
-// Guion de la lección `tutorial-mongodb-sharding`. Ejecuta de principio a fin cada
-// bloque de `bloques/` y, si uno muestra un error como hace la
-// lección, lo imprime y sigue con el siguiente.
-//
-// Copia primero la carpeta de la lección dentro del contenedor y
-// ejecútalo con el servidor arrancado y los datos cargados:
-//
-//     docker cp <carpeta-de-la-lección> mongodb:/tmp/lección
-//     docker compose exec -T mongodb mongosh --quiet brujula /tmp/lección/leccion.js
-//
-// Los datos de partida son los de Brújula; vuelve a cargarlos con
-// `docker compose exec mongodb mongosh --quiet --file /datos/cargar.js`.
+// Los bloques de la lección, en orden, para la consola de mongosh.
 
-const ruta = (relativo) =>
-  require("path").join(require("path").dirname(process.argv[process.argv.length - 1]), relativo);
+// === 1. Un clúster en tu ordenador ===
 
-try { load(ruta("bloques/01.js")) } catch (e) {
-  print("Bloque 1 (la lección lo muestra a propósito): " + e.message)
+db.adminCommand({ listShards: 1 }).shards.map(({ _id, host }) => ({ _id, host }))
+sh.isConfigShardEnabled()
+
+// === 2. Repartir los pedidos ===
+
+db.pedidos.createIndex({ "cliente._id": "hashed" })
+sh.shardAndDistributeCollection("brujula.pedidos", { "cliente._id": "hashed" }).ok
+db.pedidos.getShardDistribution()
+
+// === 3. Con la clave y sin ella ===
+
+function ruta(filtro) {
+  const plan = db.pedidos.find(filtro).explain().queryPlanner.winningPlan
+  return { etapa: plan.stage, shards: plan.shards.map((s) => s.shardName) }
 }
+ruta({ "cliente._id": 12 })
+ruta({ estado: "Cancelado" })
 
-try { load(ruta("bloques/02.js")) } catch (e) {
-  print("Bloque 2 (la lección lo muestra a propósito): " + e.message)
-}
+// === 4. Lo que cuesta ===
 
-try { load(ruta("bloques/03.js")) } catch (e) {
-  print("Bloque 3 (la lección lo muestra a propósito): " + e.message)
-}
+db.pedidos.createIndex({ fecha: 1, _id: 1 }, { unique: true })
 
-try { load(ruta("bloques/04.js")) } catch (e) {
-  print("Bloque 4 (la lección lo muestra a propósito): " + e.message)
-}
+// === 5. Tu turno ===
 
-try { load(ruta("bloques/05.js")) } catch (e) {
-  print("Bloque 5 (la lección lo muestra a propósito): " + e.message)
-}
+ruta({ "cliente._id": 12, canal: "App" })
+ruta({ "cliente._id": { $in: [12, 13, 14, 15] } })
+ruta({ "cliente._id": { $gt: 1000 } })

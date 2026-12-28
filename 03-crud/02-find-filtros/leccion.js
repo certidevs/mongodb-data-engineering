@@ -1,45 +1,52 @@
 // Consultas con find y operadores de filtro
-//
-// Guion de la lección `tutorial-mongodb-find-filtros`. Ejecuta de principio a fin cada
-// bloque de `bloques/` y, si uno muestra un error como hace la
-// lección, lo imprime y sigue con el siguiente.
-//
-// Copia primero la carpeta de la lección dentro del contenedor y
-// ejecútalo con el servidor arrancado y los datos cargados:
-//
-//     docker cp <carpeta-de-la-lección> mongodb:/tmp/lección
-//     docker compose exec -T mongodb mongosh --quiet brujula /tmp/lección/leccion.js
-//
-// Los datos de partida son los de Brújula; vuelve a cargarlos con
-// `docker compose exec mongodb mongosh --quiet --file /datos/cargar.js`.
+// Los bloques de la lección, en orden, para la consola de mongosh.
 
-const ruta = (relativo) =>
-  require("path").join(require("path").dirname(process.argv[process.argv.length - 1]), relativo);
+// === 1. Filtrar por un valor ===
 
-try { load(ruta("bloques/01.js")) } catch (e) {
-  print("Bloque 1 (la lección lo muestra a propósito): " + e.message)
-}
+db.clientes.countDocuments()
+db.clientes.countDocuments({ captacion: "Boletín" })
+db.clientes.countDocuments({ "direccion.ciudad": "Madrid" })
+db.clientes.countDocuments({ captacion: "Boletín", "direccion.ciudad": "Madrid" })
 
-try { load(ruta("bloques/02.js")) } catch (e) {
-  print("Bloque 2 (la lección lo muestra a propósito): " + e.message)
-}
+// === 2. Clientes sin correo ===
 
-try { load(ruta("bloques/03.js")) } catch (e) {
-  print("Bloque 3 (la lección lo muestra a propósito): " + e.message)
-}
+db.clientes.countDocuments({ email: { $exists: false } })
+db.clientes.countDocuments({ email: null })
+db.clientes.countDocuments({ email: { $type: "null" } })
+db.clientes.find({ email: null }, { nombre: 1, email: 1 }).limit(4)
 
-try { load(ruta("bloques/04.js")) } catch (e) {
-  print("Bloque 4 (la lección lo muestra a propósito): " + e.message)
-}
+// === 3. Comparar precios ===
 
-try { load(ruta("bloques/05.js")) } catch (e) {
-  print("Bloque 5 (la lección lo muestra a propósito): " + e.message)
-}
+db.productos.countDocuments({ precio: { $gt: 100 } })
+const rango = { precio: { $gte: 50, $lte: 100 } }
+db.productos.find(rango, { _id: 0, nombre: 1, precio: 1 })
 
-try { load(ruta("bloques/06.js")) } catch (e) {
-  print("Bloque 6 (la lección lo muestra a propósito): " + e.message)
-}
+// === 4. Varias opciones: $in y $or ===
 
-try { load(ruta("bloques/07.js")) } catch (e) {
-  print("Bloque 7 (la lección lo muestra a propósito): " + e.message)
-}
+db.pedidos.countDocuments({ canal: { $in: ["Web", "App"] } })
+db.productos.find(
+  { $or: [{ precio: { $lt: 20 } }, { stock: { $lt: 5 } }] },
+  { _id: 0, nombre: 1, precio: 1, stock: 1 }
+)
+
+// === 5. Buscar por el principio de un texto ===
+
+db.productos.find({ nombre: /^Botas/ }, { _id: 0, nombre: 1 })
+db.productos.countDocuments({ nombre: /^botas/ })
+db.productos.countDocuments({ nombre: /^botas/i })
+
+// === 6. Un texto no es un número ===
+
+db.productos.countDocuments({ precio: { $gt: "100" } })
+db.pedidos.findOne({ _id: "56001" })
+db.pedidos.findOne({ _id: 56001 }, { canal: 1 })
+
+// === 7. Comparar dos campos con $expr ===
+
+db.productos.find(
+  { $expr: { $lt: [
+    { $subtract: ["$precio", "$coste"] },
+    { $multiply: ["$precio", Decimal128("0.4")] }
+  ] } },
+  { _id: 0, nombre: 1, precio: 1, coste: 1 }
+)

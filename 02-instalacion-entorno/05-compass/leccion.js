@@ -1,25 +1,23 @@
 // MongoDB Compass como cliente visual
-//
-// Guion de la lección `tutorial-mongodb-compass`. Ejecuta de principio a fin cada
-// bloque de `bloques/` y, si uno muestra un error como hace la
-// lección, lo imprime y sigue con el siguiente.
-//
-// Copia primero la carpeta de la lección dentro del contenedor y
-// ejecútalo con el servidor arrancado y los datos cargados:
-//
-//     docker cp <carpeta-de-la-lección> mongodb:/tmp/lección
-//     docker compose exec -T mongodb mongosh --quiet brujula /tmp/lección/leccion.js
-//
-// Los datos de partida son los de Brújula; vuelve a cargarlos con
-// `docker compose exec mongodb mongosh --quiet --file /datos/cargar.js`.
+// Lo que escribes en Compass en esta lección. La agregación también vale en la consola, dentro de db.pedidos.aggregate().
 
-const ruta = (relativo) =>
-  require("path").join(require("path").dirname(process.argv[process.argv.length - 1]), relativo);
+// === 1. Filtrar pedidos ===
 
-try { load(ruta("bloques/01.js")) } catch (e) {
-  print("Bloque 1 (la lección lo muestra a propósito): " + e.message)
-}
+// Para la barra de consultas de Compass, no para la consola:
+// Filter
+// { estado: "Devuelto", canal: "Web", total: { $gte: 300 } }
+// Project
+// { _id: 0, fecha: 1, "cliente.ciudad": 1, total: 1 }
+// Sort
+// { total: -1 }
+// Limit
+// 3
 
-try { load(ruta("bloques/02.js")) } catch (e) {
-  print("Bloque 2 (la lección lo muestra a propósito): " + e.message)
-}
+// === 2. Construir una agregación por etapas ===
+
+[
+  { $match: { estado: "Entregado" } },
+  { $group: { _id: "$cliente.ciudad", ventas: { $sum: "$total" } } },
+  { $sort: { ventas: -1 } },
+  { $limit: 5 }
+]

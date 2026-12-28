@@ -7,8 +7,9 @@ datos/*.zip
 datos/*.json
 datos/*.csv
 datos/*.js
+!datos/tiempos.js
 datos/LEEME.txt
-compose.yaml
+/compose.yaml
 
 # Ficheros que generan las lecciones y las prácticas
 __pycache__/
@@ -23,7 +24,6 @@ datos/vectores.json
 
 # Node
 node_modules/
-package-lock.json
 
 # Editores y sistema
 .vscode/

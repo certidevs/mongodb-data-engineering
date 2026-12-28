@@ -1,49 +1,67 @@
 // Consultar y actualizar arrays
-//
-// Guion de la lección `tutorial-mongodb-arrays`. Ejecuta de principio a fin cada
-// bloque de `bloques/` y, si uno muestra un error como hace la
-// lección, lo imprime y sigue con el siguiente.
-//
-// Copia primero la carpeta de la lección dentro del contenedor y
-// ejecútalo con el servidor arrancado y los datos cargados:
-//
-//     docker cp <carpeta-de-la-lección> mongodb:/tmp/lección
-//     docker compose exec -T mongodb mongosh --quiet brujula /tmp/lección/leccion.js
-//
-// Los datos de partida son los de Brújula; vuelve a cargarlos con
-// `docker compose exec mongodb mongosh --quiet --file /datos/cargar.js`.
+// Los bloques de la lección, en orden, para la consola de mongosh.
 
-const ruta = (relativo) =>
-  require("path").join(require("path").dirname(process.argv[process.argv.length - 1]), relativo);
+// === 1. Dos condiciones sueltas no miran la misma línea ===
 
-try { load(ruta("bloques/01.js")) } catch (e) {
-  print("Bloque 1 (la lección lo muestra a propósito): " + e.message)
-}
+db.pedidos.countDocuments({ "lineas.producto_id": 131, "lineas.unidades": 2 })
+db.pedidos.findOne({ _id: 50146 }, { lineas: 1 })
 
-try { load(ruta("bloques/02.js")) } catch (e) {
-  print("Bloque 2 (la lección lo muestra a propósito): " + e.message)
-}
+// === 2. $elemMatch: las dos condiciones en el mismo elemento ===
 
-try { load(ruta("bloques/03.js")) } catch (e) {
-  print("Bloque 3 (la lección lo muestra a propósito): " + e.message)
-}
+const dos = { producto_id: 131, unidades: 2 }
+db.pedidos.countDocuments({ lineas: { $elemMatch: dos } })
+const dosOMas = { producto_id: 131, unidades: { $gte: 2 } }
+db.pedidos.countDocuments({ lineas: { $elemMatch: dosOMas } })
 
-try { load(ruta("bloques/04.js")) } catch (e) {
-  print("Bloque 4 (la lección lo muestra a propósito): " + e.message)
-}
+// === 3. Buscar en una lista de tallas ===
 
-try { load(ruta("bloques/05.js")) } catch (e) {
-  print("Bloque 5 (la lección lo muestra a propósito): " + e.message)
-}
+db.productos.countDocuments({ tallas: "42" })
+db.productos.countDocuments({ tallas: { $all: ["36", "46"] } })
+db.productos.countDocuments({ tallas: { $size: 5 } })
+const cinco = { tallas: { $size: 5 } }
+db.productos.find(cinco, { _id: 0, nombre: 1, tallas: 1 }).limit(2)
 
-try { load(ruta("bloques/06.js")) } catch (e) {
-  print("Bloque 6 (la lección lo muestra a propósito): " + e.message)
-}
+// === 4. Cambiar una línea concreta ===
 
-try { load(ruta("bloques/07.js")) } catch (e) {
-  print("Bloque 7 (la lección lo muestra a propósito): " + e.message)
-}
+db.pedidos.updateOne(
+  { _id: 50105, "lineas.producto_id": 131 },
+  { $set: { "lineas.$.unidades": 1 } }
+)
+db.pedidos.updateOne(
+  { _id: 50105 },
+  { $set: { "lineas.$[l].descuento": 0.1 } },
+  { arrayFilters: [{ "l.descuento": 0 }] }
+)
+db.pedidos.findOne({ _id: 50105 }, { _id: 0, lineas: 1 })
 
-try { load(ruta("bloques/08.js")) } catch (e) {
-  print("Bloque 8 (la lección lo muestra a propósito): " + e.message)
-}
+// === 5. Añadir y quitar: $push, $addToSet y $pull ===
+
+db.productos.updateOne({ _id: 101 }, { $push: { tallas: "47" } })
+db.productos.updateOne({ _id: 101 }, { $addToSet: { tallas: "47" } })
+db.productos.updateOne({ _id: 101 }, { $pull: { tallas: "36" } })
+db.productos.findOne({ _id: 101 }, { _id: 0, tallas: 1 })
+
+// === 6. Guardar solo los cinco últimos productos vistos ===
+
+const visto = (p, f) => ({ producto_id: p, fecha: new Date(f) })
+db.clientes.updateOne({ _id: 24 }, { $push: { vistos: {
+  $each: [visto(101, "2025-12-01"), visto(131, "2025-12-02"), visto(116, "2025-12-03")],
+  $sort: { fecha: -1 }, $slice: 5
+} } })
+db.clientes.updateOne({ _id: 24 }, { $push: { vistos: {
+  $each: [visto(133, "2025-12-10"), visto(127, "2025-12-11"), visto(107, "2025-12-12")],
+  $sort: { fecha: -1 }, $slice: 5
+} } })
+db.clientes.findOne({ _id: 24 }, { _id: 0, vistos: 1 })
+
+// === 7. Tu turno ===
+
+db.productos.updateOne({ _id: 101 }, { $push: { tallas: { $each: ["47"], $slice: -11 } } })
+db.productos.findOne({ _id: 101 }, { tallas: 1 })
+
+db.pedidos.updateOne(
+  { _id: 50021 },
+  { $set: { "lineas.$[l].descuento": 0.2 } },
+  { arrayFilters: [{ "l.producto_id": 131 }] }
+)
+db.pedidos.findOne({ _id: 50021 }, { lineas: 1 })

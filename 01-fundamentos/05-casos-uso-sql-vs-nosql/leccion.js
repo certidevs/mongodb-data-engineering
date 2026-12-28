@@ -1,29 +1,29 @@
 // Casos de uso de MongoDB frente a SQL
-//
-// Guion de la lección `tutorial-mongodb-casos-uso-sql-vs-nosql`. Ejecuta de principio a fin cada
-// bloque de `bloques/` y, si uno muestra un error como hace la
-// lección, lo imprime y sigue con el siguiente.
-//
-// Copia primero la carpeta de la lección dentro del contenedor y
-// ejecútalo con el servidor arrancado y los datos cargados:
-//
-//     docker cp <carpeta-de-la-lección> mongodb:/tmp/lección
-//     docker compose exec -T mongodb mongosh --quiet brujula /tmp/lección/leccion.js
-//
-// Los datos de partida son los de Brújula; vuelve a cargarlos con
-// `docker compose exec mongodb mongosh --quiet --file /datos/cargar.js`.
+// Los bloques de la lección, en orden, para la consola de mongosh.
 
-const ruta = (relativo) =>
-  require("path").join(require("path").dirname(process.argv[process.argv.length - 1]), relativo);
+// === 1. El catálogo, con una ficha distinta para cada producto ===
 
-try { load(ruta("bloques/01.js")) } catch (e) {
-  print("Bloque 1 (la lección lo muestra a propósito): " + e.message)
-}
+const fichas = db.productos.find().toArray()
+const nombres = fichas.flatMap(
+  p => Object.keys(p.caracteristicas)
+)
+new Set(nombres).size
+const cuantas = fichas.map(
+  p => Object.keys(p.caracteristicas).length
+)
+print([
+  Math.min(...cuantas),
+  Math.max(...cuantas)
+])
 
-try { load(ruta("bloques/02.js")) } catch (e) {
-  print("Bloque 2 (la lección lo muestra a propósito): " + e.message)
-}
+// === 2. La contabilidad, con reglas entre registros ===
 
-try { load(ruta("bloques/03.js")) } catch (e) {
-  print("Bloque 3 (la lección lo muestra a propósito): " + e.message)
-}
+db.cobros.insertOne({
+  pedido_id: 999999,
+  importe: Decimal128("158.80")
+})
+db.pedidos.findOne({ _id: 999999 })
+
+// === 3. Tu turno ===
+
+new Set(db.resenas.find().toArray().flatMap(r => Object.keys(r))).size

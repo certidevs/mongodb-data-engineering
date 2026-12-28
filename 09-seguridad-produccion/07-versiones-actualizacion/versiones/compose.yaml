@@ -1,0 +1,15 @@
+services:
+  mongodb:
+    image: mongo:${VERSION:-8.0}
+    volumes:
+      - datos:/data/db
+      - ../datos:/datos:ro
+      - ./:/guiones:ro
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      start_period: 60s
+      start_interval: 5s
+      interval: 30s
+
+volumes:
+  datos:

@@ -1,9 +1,12 @@
 # Replica sets en MongoDB
 
-El código de la lección está en `replica-set/compose.yaml`, `replica-set/escribir.py`, `replica-set/en_cada_nodo.py`, `leccion.js`.
-Con MongoDB arrancado y los datos cargados, ejecuta:
+Levanta un replica set de tres nodos, mata el primario mientras entran pedidos y mide cuánto tarda otro en ocupar su puesto sin perder nada confirmado.
 
-```bash
-docker cp <carpeta-de-la-lección> mongodb:/tmp/lección
-docker compose exec -T mongodb mongosh --quiet brujula /tmp/lección/leccion.js
-```
+- `replica-set/compose.yaml`
+- `replica-set/en_cada_nodo.py`
+- `replica-set/escribir.py`
+- `leccion.js`: los bloques de la lección, en orden, para la consola de `mongosh`
+- `ordenes.sh`: las órdenes de terminal de la lección, en orden
+
+Esta lección trabaja con su propio servidor: `ordenes.sh` lo prepara y dice cuándo se abre la consola.
+Copia los bloques de uno en uno.

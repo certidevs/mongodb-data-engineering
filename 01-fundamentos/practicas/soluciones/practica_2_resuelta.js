@@ -5,7 +5,7 @@
 //
 // Rellena las funciones marcadas con TODO y ejecuta:
 //
-//     docker cp 01-fundamentos/practicas mongodb:/tmp/practicas
+//     docker compose cp 01-fundamentos/practicas/. mongodb:/tmp/practicas
 //     docker compose exec -T mongodb mongosh --quiet brujula /tmp/practicas/practica_2.js
 //
 // Cuando pasen las comprobaciones de abajo, la práctica está hecha. La

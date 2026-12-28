@@ -1,41 +1,121 @@
 // Agregar por fechas y rellenar huecos
-//
-// Guion de la lección `tutorial-mongodb-aggregation-fechas`. Ejecuta de principio a fin cada
-// bloque de `bloques/` y, si uno muestra un error como hace la
-// lección, lo imprime y sigue con el siguiente.
-//
-// Copia primero la carpeta de la lección dentro del contenedor y
-// ejecútalo con el servidor arrancado y los datos cargados:
-//
-//     docker cp <carpeta-de-la-lección> mongodb:/tmp/lección
-//     docker compose exec -T mongodb mongosh --quiet brujula /tmp/lección/leccion.js
-//
-// Los datos de partida son los de Brújula; vuelve a cargarlos con
-// `docker compose exec mongodb mongosh --quiet --file /datos/cargar.js`.
+// Los bloques de la lección, en orden, para la consola de mongosh.
 
-const ruta = (relativo) =>
-  require("path").join(require("path").dirname(process.argv[process.argv.length - 1]), relativo);
+// === 1. Ventas por mes con $dateTrunc ===
 
-try { load(ruta("bloques/01.js")) } catch (e) {
-  print("Bloque 1 (la lección lo muestra a propósito): " + e.message)
+db.pedidos.aggregate([
+  { $match: { estado: "Entregado" } },
+  { $group: {
+      _id: { $dateTrunc: { date: "$fecha", unit: "month" } },
+      pedidos: { $count: {} },
+      ventas: { $sum: "$total" }
+  } },
+  { $sort: { _id: 1 } },
+  { $project: {
+      _id: 0,
+      mes: { $dateToString: { date: "$_id", format: "%Y-%m" } },
+      pedidos: "$pedidos",
+      ventas: "$ventas"
+  } }
+]).toArray()
+
+// === 2. La zona horaria mueve el corte ===
+
+db.aggregate([
+  { $documents: [{ instante: ISODate("2025-11-30T23:30:00Z") }] },
+  { $set: {
+      mes_utc: { $dateToString: { date: "$instante", format: "%Y-%m" } },
+      mes_madrid: { $dateToString: {
+        date: "$instante", format: "%Y-%m", timezone: "Europe/Madrid"
+      } }
+  } }
+])
+
+function cambianDeMes(zona) {
+  return db.pedidos.aggregate([
+    { $match: { $expr: { $ne: [
+        { $month: "$fecha" }, { $month: { date: "$fecha", timezone: zona } }
+    ] } } },
+    { $count: "pedidos" }
+  ]).toArray()
 }
 
-try { load(ruta("bloques/02.js")) } catch (e) {
-  print("Bloque 2 (la lección lo muestra a propósito): " + e.message)
+cambianDeMes("Europe/Madrid")
+
+cambianDeMes("Asia/Tokyo")
+
+// === 3. Los meses que faltan ===
+
+const ventas105 = [
+  { $match: {
+      estado: "Entregado",
+      fecha: { $gte: ISODate("2024-01-01"), $lt: ISODate("2024-07-01") }
+  } },
+  { $unwind: "$lineas" },
+  { $match: { "lineas.producto_id": 105 } },
+  { $group: {
+      _id: { $dateTrunc: { date: "$fecha", unit: "month" } },
+      unidades: { $sum: "$lineas.unidades" }
+  } },
+  { $project: { _id: 0, mes: "$_id", unidades: "$unidades" } },
+  { $sort: { mes: 1 } }
+]
+
+db.pedidos.aggregate(ventas105)
+
+db.pedidos.aggregate([
+  ...ventas105,
+  { $densify: {
+      field: "mes",
+      range: {
+        step: 1, unit: "month",
+        bounds: [ISODate("2024-01-01"), ISODate("2024-07-01")]
+      }
+  } },
+  { $fill: { output: { unidades: { value: 0 } } } },
+  { $sort: { mes: 1 } },
+  { $project: {
+      mes: { $dateToString: { date: "$mes", format: "%Y-%m" } },
+      unidades: "$unidades"
+  } }
+])
+
+// === 4. Semanas que empiezan en lunes ===
+
+function semanas(inicio) {
+  return db.pedidos.aggregate([
+    { $match: { estado: "Entregado",
+        fecha: { $gte: ISODate("2024-01-01"), $lt: ISODate("2024-02-01") } } },
+    { $group: {
+        _id: { $dateTrunc: { date: "$fecha", unit: "week", startOfWeek: inicio } },
+        pedidos: { $count: {} }
+    } },
+    { $sort: { _id: 1 } },
+    { $project: {
+        _id: 0,
+        semana: { $dateToString: { date: "$_id", format: "%m-%d" } },
+        pedidos: "$pedidos"
+    } }
+  ]).toArray()
 }
 
-try { load(ruta("bloques/03.js")) } catch (e) {
-  print("Bloque 3 (la lección lo muestra a propósito): " + e.message)
-}
+semanas("sunday")
 
-try { load(ruta("bloques/04.js")) } catch (e) {
-  print("Bloque 4 (la lección lo muestra a propósito): " + e.message)
-}
+semanas("monday")
 
-try { load(ruta("bloques/05.js")) } catch (e) {
-  print("Bloque 5 (la lección lo muestra a propósito): " + e.message)
-}
+// === 5. Días entre dos fechas ===
 
-try { load(ruta("bloques/06.js")) } catch (e) {
-  print("Bloque 6 (la lección lo muestra a propósito): " + e.message)
-}
+db.pedidos.aggregate([
+  { $match: { estado: "Entregado", "cliente._id": 141 } },
+  { $group: { _id: "$cliente._id",
+      primero: { $min: "$fecha" }, ultimo: { $max: "$fecha" } } },
+  { $set: { dias: { $dateDiff: {
+      startDate: "$primero", endDate: "$ultimo", unit: "day" } } } }
+])
+
+db.aggregate([
+  { $documents: [
+      { inicio: ISODate("2025-03-01T23:50:00Z"), fin: ISODate("2025-03-02T00:10:00Z") }
+  ] },
+  { $set: { dias: { $dateDiff: { startDate: "$inicio", endDate: "$fin", unit: "day" } } } }
+])

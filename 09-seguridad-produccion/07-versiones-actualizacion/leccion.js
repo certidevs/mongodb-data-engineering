@@ -1,25 +1,17 @@
 // Versiones y actualización
-//
-// Guion de la lección `tutorial-mongodb-versiones-actualizacion`. Ejecuta de principio a fin cada
-// bloque de `bloques/` y, si uno muestra un error como hace la
-// lección, lo imprime y sigue con el siguiente.
-//
-// Copia primero la carpeta de la lección dentro del contenedor y
-// ejecútalo con el servidor arrancado y los datos cargados:
-//
-//     docker cp <carpeta-de-la-lección> mongodb:/tmp/lección
-//     docker compose exec -T mongodb mongosh --quiet brujula /tmp/lección/leccion.js
-//
-// Los datos de partida son los de Brújula; vuelve a cargarlos con
-// `docker compose exec mongodb mongosh --quiet --file /datos/cargar.js`.
+// Los bloques de la lección, en orden, para la consola de mongosh.
 
-const ruta = (relativo) =>
-  require("path").join(require("path").dirname(process.argv[process.argv.length - 1]), relativo);
+// === 1. Activar la compatibilidad 9.0 ===
 
-try { load(ruta("bloques/01.js")) } catch (e) {
-  print("Bloque 1 (la lección lo muestra a propósito): " + e.message)
-}
+db.adminCommand({ setFeatureCompatibilityVersion: "9.0" })
+db.adminCommand({ setFeatureCompatibilityVersion: "9.0", confirm: true })
 
-try { load(ruta("bloques/02.js")) } catch (e) {
-  print("Bloque 2 (la lección lo muestra a propósito): " + e.message)
-}
+// === 2. Cómo se vuelve desde la 9.0 ===
+
+db.createCollection("cupones", {
+  validator: { descuento: { $type: "int" } },
+  validationLevel: "constraint"
+})
+db.adminCommand({ setFeatureCompatibilityVersion: "8.0", confirm: true })
+db.cupones.drop()
+db.adminCommand({ setFeatureCompatibilityVersion: "8.0", confirm: true })

@@ -1,41 +1,55 @@
 // Eliminación de documentos con delete
-//
-// Guion de la lección `tutorial-mongodb-delete`. Ejecuta de principio a fin cada
-// bloque de `bloques/` y, si uno muestra un error como hace la
-// lección, lo imprime y sigue con el siguiente.
-//
-// Copia primero la carpeta de la lección dentro del contenedor y
-// ejecútalo con el servidor arrancado y los datos cargados:
-//
-//     docker cp <carpeta-de-la-lección> mongodb:/tmp/lección
-//     docker compose exec -T mongodb mongosh --quiet brujula /tmp/lección/leccion.js
-//
-// Los datos de partida son los de Brújula; vuelve a cargarlos con
-// `docker compose exec mongodb mongosh --quiet --file /datos/cargar.js`.
+// Los bloques de la lección, en orden, para la consola de mongosh.
 
-const ruta = (relativo) =>
-  require("path").join(require("path").dirname(process.argv[process.argv.length - 1]), relativo);
+// === 1. Contar antes de borrar ===
 
-try { load(ruta("bloques/01.js")) } catch (e) {
-  print("Bloque 1 (la lección lo muestra a propósito): " + e.message)
-}
+const cancelados = { estado: "Cancelado", fecha: { $lt: ISODate("2025-01-01") } }
+db.pedidos.countDocuments(cancelados)
+db.pedidos.find(cancelados, { fecha: 1, estado: 1 }).limit(2)
+db.pedidos.deleteMany(cancelados)
+db.pedidos.countDocuments(cancelados)
+db.pedidos.countDocuments()
 
-try { load(ruta("bloques/02.js")) } catch (e) {
-  print("Bloque 2 (la lección lo muestra a propósito): " + e.message)
-}
+// === 2. Borrar un solo documento ===
 
-try { load(ruta("bloques/03.js")) } catch (e) {
-  print("Bloque 3 (la lección lo muestra a propósito): " + e.message)
-}
+db.resenas.findOne({ _id: 7 }, { autor: 1, puntuacion: 1 })
+db.resenas.deleteOne({ _id: 7 })
+db.resenas.deleteOne({ _id: 7 })
 
-try { load(ruta("bloques/04.js")) } catch (e) {
-  print("Bloque 4 (la lección lo muestra a propósito): " + e.message)
-}
+// === 3. El filtro vacío lo borra todo ===
 
-try { load(ruta("bloques/05.js")) } catch (e) {
-  print("Bloque 5 (la lección lo muestra a propósito): " + e.message)
-}
+const copia = db.pruebas.insertMany(db.resenas.find().toArray())
+db.pruebas.createIndex({ puntuacion: 1 })
+db.pruebas.deleteMany({})
+db.pruebas.getIndexes()
+db.pruebas.drop()
+db.getCollectionNames()
 
-try { load(ruta("bloques/06.js")) } catch (e) {
-  print("Bloque 6 (la lección lo muestra a propósito): " + e.message)
-}
+// === 4. Marcar en lugar de borrar ===
+
+db.productos.updateOne({ _id: 135 }, { $currentDate: { borrado: true } })
+db.productos.countDocuments()
+db.productos.countDocuments({ borrado: null })
+db.productos.find({ nombre: /^M/ }, { _id: 0, nombre: 1 })
+db.productos.find({ nombre: /^M/, borrado: null }, { _id: 0, nombre: 1 })
+
+// === 5. Borrar un cliente deja sus pedidos ===
+
+db.clientes.deleteOne({ _id: 24 })
+db.pedidos.countDocuments({ "cliente._id": 24 })
+db.pedidos.findOne({ "cliente._id": 24 }, { _id: 0, cliente: 1 })
+db.pedidos.updateMany(
+  { "cliente._id": 24 },
+  { $set: { "cliente.nombre": "Cliente borrado" }, $unset: { "cliente.ciudad": "" } }
+)
+db.pedidos.findOne({ "cliente._id": 24 }, { _id: 0, cliente: 1 })
+
+// === 6. Borrar y quedarte con lo borrado ===
+
+// Da error a propósito: Cannot read properties of null (reading 'tipo')
+db.cola.insertOne({ _id: 1, tipo: "enviar factura", estado: "pendiente" })
+const sacar = () => db.cola.findOneAndDelete({ estado: "pendiente" })
+sacar().tipo
+sacar().tipo
+const tarea = sacar()
+tarea ? tarea.tipo : "No quedan tareas"

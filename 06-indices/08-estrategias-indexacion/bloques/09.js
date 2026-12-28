@@ -1,1 +1,0 @@
-db.pedidos.dropIndex("pendientes")

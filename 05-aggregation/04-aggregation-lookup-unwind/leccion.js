@@ -1,45 +1,117 @@
 // Etapas $lookup y $unwind en el aggregation pipeline
-//
-// Guion de la lección `tutorial-mongodb-aggregation-lookup-unwind`. Ejecuta de principio a fin cada
-// bloque de `bloques/` y, si uno muestra un error como hace la
-// lección, lo imprime y sigue con el siguiente.
-//
-// Copia primero la carpeta de la lección dentro del contenedor y
-// ejecútalo con el servidor arrancado y los datos cargados:
-//
-//     docker cp <carpeta-de-la-lección> mongodb:/tmp/lección
-//     docker compose exec -T mongodb mongosh --quiet brujula /tmp/lección/leccion.js
-//
-// Los datos de partida son los de Brújula; vuelve a cargarlos con
-// `docker compose exec mongodb mongosh --quiet --file /datos/cargar.js`.
+// Los bloques de la lección, en orden, para la consola de mongosh.
 
-const ruta = (relativo) =>
-  require("path").join(require("path").dirname(process.argv[process.argv.length - 1]), relativo);
+// === 1. Una línea, un documento: $unwind ===
 
-try { load(ruta("bloques/01.js")) } catch (e) {
-  print("Bloque 1 (la lección lo muestra a propósito): " + e.message)
+db.pedidos.aggregate([
+  { $match: { _id: 50001 } },
+  { $unwind: { path: "$lineas", includeArrayIndex: "posicion" } },
+  { $project: {
+      total: 1,
+      posicion: 1,
+      producto: "$lineas.nombre",
+      importe_linea: { $round: [{ $multiply: ["$lineas.precio", "$lineas.unidades",
+        { $subtract: [1, { $toDecimal: "$lineas.descuento" }] }] }, 2] }
+  } }
+])
+
+// === 2. El total del pedido se repite ===
+
+db.pedidos.aggregate([
+  { $match: { _id: 50001 } },
+  { $unwind: "$lineas" },
+  { $group: {
+      _id: "$_id",
+      apariciones: { $sum: 1 },
+      total_repetido: { $sum: "$total" },
+      importe_lineas: { $sum: { $multiply: ["$lineas.precio", "$lineas.unidades",
+        { $subtract: [1, { $toDecimal: "$lineas.descuento" }] }] } }
+  } },
+  { $set: { importe_lineas: { $round: ["$importe_lineas", 2] } } }
+])
+
+// === 3. Traer la categoría con $lookup ===
+
+db.pedidos.aggregate([
+  { $match: { estado: "Entregado" } },
+  { $unwind: "$lineas" },
+  { $lookup: {
+      from: "productos",
+      localField: "lineas.producto_id",
+      foreignField: "_id",
+      pipeline: [{ $project: { categoria: 1 } }],
+      as: "producto"
+  } },
+  { $unwind: "$producto" },
+  { $group: {
+      _id: "$producto.categoria",
+      unidades: { $sum: "$lineas.unidades" },
+      importe: { $sum: { $multiply: ["$lineas.precio", "$lineas.unidades",
+        { $subtract: [1, { $toDecimal: "$lineas.descuento" }] }] } }
+  } },
+  { $set: { importe: { $round: ["$importe", 2] } } },
+  { $sort: { importe: -1 } }
+])
+
+// === 4. Cuando no hay pareja ===
+
+db.pedidos.aggregate([
+  { $match: { _id: 50001 } },
+  { $unwind: "$lineas" },
+  { $limit: 1 },
+  { $set: { "lineas.producto_id": -1 } },
+  { $lookup: { from: "productos", localField: "lineas.producto_id",
+      foreignField: "_id", as: "producto" } },
+  { $unwind: "$producto" }
+]).toArray()
+
+db.pedidos.aggregate([
+  { $match: { _id: 50001 } },
+  { $unwind: "$lineas" },
+  { $limit: 1 },
+  { $set: { "lineas.producto_id": -1 } },
+  { $lookup: { from: "productos", localField: "lineas.producto_id",
+      foreignField: "_id", as: "producto" } },
+  { $unwind: { path: "$producto", preserveNullAndEmptyArrays: true } },
+  { $project: { categoria: { $ifNull: ["$producto.categoria", "sin coincidencia"] } } }
+])
+
+// === 5. Un índice para el cruce ===
+
+const cruce = [
+  { $lookup: {
+      from: "pedidos",
+      localField: "_id",
+      foreignField: "cliente._id",
+      pipeline: [{ $match: { estado: "Entregado" } }],
+      as: "pedidos"
+  } },
+  { $project: { _id: 0, nombre: 1, entregados: { $size: "$pedidos" } } },
+  { $sort: { entregados: -1, nombre: 1 } },
+  { $limit: 3 }
+]
+db.clientes.aggregate(cruce)
+
+function medir() {
+  const union = db.clientes.explain("executionStats").aggregate(cruce).stages.find(
+  e => e.$lookup)
+  const tiempos = []
+  for (let i = 0; i < 5; i++) {
+    const inicio = Date.now()
+    db.clientes.aggregate(cruce).toArray()
+    tiempos.push(Date.now() - inicio)
+  }
+  return {
+    documentos: Number(union.totalDocsExamined),
+    recorridos: Number(union.collectionScans),
+    ms: Math.min(...tiempos)
+  }
 }
 
-try { load(ruta("bloques/02.js")) } catch (e) {
-  print("Bloque 2 (la lección lo muestra a propósito): " + e.message)
-}
+medir()
 
-try { load(ruta("bloques/03.js")) } catch (e) {
-  print("Bloque 3 (la lección lo muestra a propósito): " + e.message)
-}
+db.pedidos.createIndex({ "cliente._id": 1 })
 
-try { load(ruta("bloques/04.js")) } catch (e) {
-  print("Bloque 4 (la lección lo muestra a propósito): " + e.message)
-}
+medir()
 
-try { load(ruta("bloques/05.js")) } catch (e) {
-  print("Bloque 5 (la lección lo muestra a propósito): " + e.message)
-}
-
-try { load(ruta("bloques/06.js")) } catch (e) {
-  print("Bloque 6 (la lección lo muestra a propósito): " + e.message)
-}
-
-try { load(ruta("bloques/07.js")) } catch (e) {
-  print("Bloque 7 (la lección lo muestra a propósito): " + e.message)
-}
+db.pedidos.dropIndex({ "cliente._id": 1 }).ok

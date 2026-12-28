@@ -1,45 +1,49 @@
 // Actualización de documentos con update
-//
-// Guion de la lección `tutorial-mongodb-update`. Ejecuta de principio a fin cada
-// bloque de `bloques/` y, si uno muestra un error como hace la
-// lección, lo imprime y sigue con el siguiente.
-//
-// Copia primero la carpeta de la lección dentro del contenedor y
-// ejecútalo con el servidor arrancado y los datos cargados:
-//
-//     docker cp <carpeta-de-la-lección> mongodb:/tmp/lección
-//     docker compose exec -T mongodb mongosh --quiet brujula /tmp/lección/leccion.js
-//
-// Los datos de partida son los de Brújula; vuelve a cargarlos con
-// `docker compose exec mongodb mongosh --quiet --file /datos/cargar.js`.
+// Los bloques de la lección, en orden, para la consola de mongosh.
 
-const ruta = (relativo) =>
-  require("path").join(require("path").dirname(process.argv[process.argv.length - 1]), relativo);
+// === 1. Cambiar un campo con $set ===
 
-try { load(ruta("bloques/01.js")) } catch (e) {
-  print("Bloque 1 (la lección lo muestra a propósito): " + e.message)
-}
+db.productos.updateOne({ _id: 101 }, { $set: { precio: Decimal128("134.90") } })
+db.productos.findOne({ _id: 101 }, { nombre: 1, precio: 1, stock: 1 })
 
-try { load(ruta("bloques/02.js")) } catch (e) {
-  print("Bloque 2 (la lección lo muestra a propósito): " + e.message)
-}
+// === 2. Cambiar un dato de un documento anidado ===
 
-try { load(ruta("bloques/03.js")) } catch (e) {
-  print("Bloque 3 (la lección lo muestra a propósito): " + e.message)
-}
+db.productos.updateOne({ _id: 101 }, { $set: { "caracteristicas.peso": "460 g" } })
+db.productos.updateOne({ _id: 102 }, { $set: { caracteristicas: { peso: "650 g" } } })
+db.productos.findOne({ _id: 101 }, { _id: 0, caracteristicas: 1 })
+db.productos.findOne({ _id: 102 }, { _id: 0, caracteristicas: 1 })
 
-try { load(ruta("bloques/04.js")) } catch (e) {
-  print("Bloque 4 (la lección lo muestra a propósito): " + e.message)
-}
+// === 3. Sin operador no hay actualización ===
 
-try { load(ruta("bloques/05.js")) } catch (e) {
-  print("Bloque 5 (la lección lo muestra a propósito): " + e.message)
-}
+// Da error a propósito: Update document requires atomic operators
+db.productos.updateOne({ _id: 101 }, { precio: Decimal128("134.90") })
+db.productos.updateOne({ _id: 101 }, { $set: { precio: Decimal128("134.90") } })
 
-try { load(ruta("bloques/06.js")) } catch (e) {
-  print("Bloque 6 (la lección lo muestra a propósito): " + e.message)
-}
+// === 4. Sumar unidades y anotar la fecha ===
 
-try { load(ruta("bloques/07.js")) } catch (e) {
-  print("Bloque 7 (la lección lo muestra a propósito): " + e.message)
-}
+db.productos.updateOne(
+  { _id: 101 }, { $inc: { stock: 10 }, $currentDate: { actualizado: true } }
+)
+db.productos.findOne({ _id: 101 }, { _id: 0, stock: 1, actualizado: 1 })
+db.productos.updateMany({ categoria: "Calzado" }, { $set: { oferta: "enero" } })
+db.productos.updateMany({ categoria: "Calzado" }, { $unset: { oferta: "" } })
+
+// === 5. Descontar stock sin quedar en negativo ===
+
+db.productos.updateOne({ _id: 136 }, { $inc: { stock: -2 } })
+db.productos.findOne({ _id: 136 }, { _id: 0, nombre: 1, stock: 1 })
+
+db.productos.updateOne({ _id: 136 }, { $set: { stock: 1 } })
+const conStock = { _id: 136, stock: { $gte: 2 } }
+db.productos.updateOne(conStock, { $inc: { stock: -2 } })
+db.productos.findOne({ _id: 136 }, { _id: 0, nombre: 1, stock: 1 })
+
+// === 6. upsert: crear si no existe ===
+
+db.ajustes.updateOne(
+  { _id: "envio" }, { $set: { gratisDesde: Decimal128("50") } }, { upsert: true }
+)
+db.productos.updateOne(
+  { nombre: "Botas Anetto" }, { $set: { precio: Decimal128("139.90") } }, { upsert: true }
+)
+db.productos.findOne({ nombre: "Botas Anetto" })

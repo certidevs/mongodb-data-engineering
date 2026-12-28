@@ -1,53 +1,74 @@
 // Estrategias de shard key y escalado en MongoDB
-//
-// Guion de la lección `tutorial-mongodb-sharding-estrategias`. Ejecuta de principio a fin cada
-// bloque de `bloques/` y, si uno muestra un error como hace la
-// lección, lo imprime y sigue con el siguiente.
-//
-// Copia primero la carpeta de la lección dentro del contenedor y
-// ejecútalo con el servidor arrancado y los datos cargados:
-//
-//     docker cp <carpeta-de-la-lección> mongodb:/tmp/lección
-//     docker compose exec -T mongodb mongosh --quiet brujula /tmp/lección/leccion.js
-//
-// Los datos de partida son los de Brújula; vuelve a cargarlos con
-// `docker compose exec mongodb mongosh --quiet --file /datos/cargar.js`.
+// Los bloques de la lección, en orden, para la consola de mongosh.
 
-const ruta = (relativo) =>
-  require("path").join(require("path").dirname(process.argv[process.argv.length - 1]), relativo);
+// === 1. El clúster de partida ===
 
-try { load(ruta("bloques/01.js")) } catch (e) {
-  print("Bloque 1 (la lección lo muestra a propósito): " + e.message)
+db.pedidos.createIndex({ fecha: 1 })
+db.pedidos.createIndex({ "cliente._id": 1 })
+db.pedidos.createIndex({ estado: 1 })
+
+// === 2. Preguntar a los datos ===
+
+function analizar(clave) {
+  const opciones = { keyCharacteristics: true, readWriteDistribution: false }
+  const r = db.pedidos.analyzeShardKey(clave, opciones).keyCharacteristics
+  return {
+    clave: Object.keys(clave)[0],
+    distintos: Number(r.numDistinctValues),
+    masRepetido: Number(r.mostCommonValues[0].frequency),
+    crecimiento: r.monotonicity.type,
+  }
 }
+[{ _id: 1 }, { fecha: 1 }, { "cliente._id": 1 }, { estado: 1 }].map(analizar)
 
-try { load(ruta("bloques/02.js")) } catch (e) {
-  print("Bloque 2 (la lección lo muestra a propósito): " + e.message)
-}
+// === 3. Con la fecha, todo lo nuevo va al mismo shard ===
 
-try { load(ruta("bloques/03.js")) } catch (e) {
-  print("Bloque 3 (la lección lo muestra a propósito): " + e.message)
+sh.shardAndDistributeCollection("brujula.pedidos", { fecha: 1 }, false,
+  { numInitialChunks: 2 }).ok
+function reparto() {
+  return db.pedidos.aggregate([{ $collStats: { count: {} } }]).toArray()
+    .map((s) => `${s.shard}: ${s.count}`).sort()
 }
+reparto()
+const nuevos = Array.from({ length: 1000 }, (_, i) => ({
+  _id: 70000 + i, fecha: new Date(), canal: "Web", estado: "Entregado",
+  cliente: { _id: 1 + (i % 1200) }, total: Decimal128("49.90") }))
+db.pedidos.insertMany(nuevos).acknowledged
+reparto()
 
-try { load(ruta("bloques/04.js")) } catch (e) {
-  print("Bloque 4 (la lección lo muestra a propósito): " + e.message)
-}
+// === 4. Por rangos o por hash ===
 
-try { load(ruta("bloques/05.js")) } catch (e) {
-  print("Bloque 5 (la lección lo muestra a propósito): " + e.message)
+function ruta(filtro) {
+  const plan = db.pedidos.find(filtro).explain().queryPlanner.winningPlan
+  return { etapa: plan.stage, shards: plan.shards.map((s) => s.shardName) }
 }
+ruta({ fecha: { $gte: ISODate("2025-12-01") } })
+ruta({ "cliente._id": 12 })
 
-try { load(ruta("bloques/06.js")) } catch (e) {
-  print("Bloque 6 (la lección lo muestra a propósito): " + e.message)
-}
+// === 5. Cambiar de clave ===
 
-try { load(ruta("bloques/07.js")) } catch (e) {
-  print("Bloque 7 (la lección lo muestra a propósito): " + e.message)
-}
+sh.shardCollection("brujula.pedidos", { "cliente._id": "hashed" })
 
-try { load(ruta("bloques/08.js")) } catch (e) {
-  print("Bloque 8 (la lección lo muestra a propósito): " + e.message)
+function cambiarClave(clave) {
+  const inicio = Date.now()
+  sh.reshardCollection("brujula.pedidos", clave)
+  print((Date.now() - inicio) / 1000, "segundos")
 }
+cambiarClave({ "cliente._id": "hashed" })
 
-try { load(ruta("bloques/09.js")) } catch (e) {
-  print("Bloque 9 (la lección lo muestra a propósito): " + e.message)
-}
+ruta({ fecha: { $gte: ISODate("2025-12-01") } })
+ruta({ "cliente._id": 12 })
+
+// === 6. Retirar un shard ===
+
+db.adminCommand({ startShardDraining: "sh1" }).ok
+const estado = () => db.adminCommand({ shardDrainingStatus: "sh1" }).state
+estado()
+while (estado() !== "drainingComplete") sleep(1000); print("sh1", "vacío")
+db.adminCommand({ commitShardRemoval: "sh1" }).ok
+db.adminCommand({ listShards: 1 }).shards.map((s) => s._id)
+
+// === 7. Tu turno ===
+
+db.pedidos.createIndex({ canal: 1 })
+analizar({ canal: 1 })

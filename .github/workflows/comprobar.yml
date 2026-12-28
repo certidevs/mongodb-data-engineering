@@ -11,10 +11,10 @@ jobs:
     env:
       MONGODB_URI: mongodb://127.0.0.1:27017/?directConnection=true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Instalar uv
-        uses: astral-sh/setup-uv@v6
+        uses: astral-sh/setup-uv@v10.4.2
 
       - name: Instalar las bibliotecas
         run: uv sync --group comprobacion
@@ -32,7 +32,7 @@ jobs:
           done < <(find . -name '*.sh' -not -path './.venv/*' | sort)
           while IFS= read -r script; do
             node --check "$script"
-          done < <(find . \( -name '*.js' -o -name '*.mjs' \) -not -path './.venv/*' -not -path '*/node_modules/*' | sort)
+          done < <(find . \( -name '*.js' -o -name '*.mjs' \) -not -name leccion.js -not -path './.venv/*' -not -path '*/node_modules/*' | sort)
 
       - name: Ejecutar las pruebas
         run: uv run pytest -q
@@ -42,22 +42,11 @@ jobs:
           docker compose up -d --wait
           docker compose exec mongodb mongosh --quiet --file /datos/cargar.js
 
-      - name: Ejecutar los guiones de mongosh
-        run: |
-          while IFS= read -r guion; do
-            echo "::group::$guion"
-            docker compose exec -T --user 0 mongodb rm -rf /tmp/leccion
-            docker cp "$(dirname "$guion")" mongodb:/tmp/leccion
-            docker compose exec -T mongodb mongosh --quiet brujula /tmp/leccion/leccion.js
-            echo "::endgroup::"
-          done < <(find . -name 'leccion.js' -not -path './.venv/*' | sort)
-
       - name: Ejecutar las prácticas de mongosh resueltas
         run: |
           while IFS= read -r practica; do
             echo "::group::$practica"
-            docker compose exec -T --user 0 mongodb rm -rf /tmp/practicas
-            docker cp "$(dirname "$(dirname "$practica")")" mongodb:/tmp/practicas
+            docker compose cp "$(dirname "$(dirname "$practica")")/." mongodb:/tmp/practicas
             docker compose exec -T mongodb mongosh --quiet brujula "/tmp/practicas/soluciones/$(basename "$practica")"
             echo "::endgroup::"
           done < <(find . -path '*/practicas/soluciones/*.js' -not -path './.venv/*' | sort)
@@ -66,8 +55,7 @@ jobs:
         run: |
           while IFS= read -r practica; do
             echo "::group::$practica"
-            docker compose exec -T --user 0 mongodb rm -rf /tmp/practicas
-            docker cp "$(dirname "$practica")" mongodb:/tmp/practicas
+            docker compose cp "$(dirname "$practica")/." mongodb:/tmp/practicas
             if docker compose exec -T mongodb mongosh --quiet brujula "/tmp/practicas/$(basename "$practica")" 2>&1 | grep -q "Falta por resolver"; then
               echo "El enunciado falla como debe: $practica"
             else
@@ -101,6 +89,9 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           npm test
+
+      - name: Pasar por mongosh el guion de cada lección
+        run: .github/comprobar-guiones.sh
 
       - name: Apagar MongoDB
         if: always()

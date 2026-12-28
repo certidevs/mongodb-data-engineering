@@ -1,45 +1,56 @@
 // Embedding vs referencing en MongoDB
-//
-// Guion de la lección `tutorial-mongodb-embedding-referencing`. Ejecuta de principio a fin cada
-// bloque de `bloques/` y, si uno muestra un error como hace la
-// lección, lo imprime y sigue con el siguiente.
-//
-// Copia primero la carpeta de la lección dentro del contenedor y
-// ejecútalo con el servidor arrancado y los datos cargados:
-//
-//     docker cp <carpeta-de-la-lección> mongodb:/tmp/lección
-//     docker compose exec -T mongodb mongosh --quiet brujula /tmp/lección/leccion.js
-//
-// Los datos de partida son los de Brújula; vuelve a cargarlos con
-// `docker compose exec mongodb mongosh --quiet --file /datos/cargar.js`.
+// Los bloques de la lección, en orden, para la consola de mongosh.
 
-const ruta = (relativo) =>
-  require("path").join(require("path").dirname(process.argv[process.argv.length - 1]), relativo);
+// === 1. Las líneas, dentro del pedido ===
 
-try { load(ruta("bloques/01.js")) } catch (e) {
-  print("Bloque 1 (la lección lo muestra a propósito): " + e.message)
-}
+db.pedidos.countDocuments({ "lineas.6": { $exists: true } })
+db.pedidos.updateOne(
+  { _id: 50001 },
+  { $set: { "lineas.0.unidades": 2 }, $inc: { total: Decimal128("46.50") } }
+)
+db.pedidos.findOne({ _id: 50001 }, { _id: 0, "lineas.unidades": 1, total: 1 })
 
-try { load(ruta("bloques/02.js")) } catch (e) {
-  print("Bloque 2 (la lección lo muestra a propósito): " + e.message)
-}
+// === 2. Las reseñas, fuera del producto ===
 
-try { load(ruta("bloques/03.js")) } catch (e) {
-  print("Bloque 3 (la lección lo muestra a propósito): " + e.message)
-}
+db.ficha.drop()
+const producto = db.productos.findOne({ _id: 101 })
+const plantilla = db.resenas.find({}, { _id: 0, producto_id: 0 }).toArray()
+const resenas = Array.from({ length: 1000 }, (_, i) => plantilla[i % plantilla.length])
+db.ficha.insertOne({ ...producto, resenas })
+bsonsize(producto)
+bsonsize(db.ficha.findOne())
+bsonsize(db.ficha.findOne({}, { precio: 1 }))
 
-try { load(ruta("bloques/04.js")) } catch (e) {
-  print("Bloque 4 (la lección lo muestra a propósito): " + e.message)
-}
+// === 3. Lo que cuesta leer solo el precio ===
 
-try { load(ruta("bloques/05.js")) } catch (e) {
-  print("Bloque 5 (la lección lo muestra a propósito): " + e.message)
-}
+load("/datos/tiempos.js")
 
-try { load(ruta("bloques/06.js")) } catch (e) {
-  print("Bloque 6 (la lección lo muestra a propósito): " + e.message)
-}
+// === 4. El cliente, copiado a medias ===
 
-try { load(ruta("bloques/07.js")) } catch (e) {
-  print("Bloque 7 (la lección lo muestra a propósito): " + e.message)
-}
+const pedido = db.pedidos.findOne({ _id: 50001 })
+pedido.cliente
+db.clientes.findOne({ _id: pedido.cliente._id },
+  { _id: 0, nombre: 1, email: 1, fecha_alta: 1 })
+
+// === 5. El punto medio: las tres últimas dentro ===
+
+const ultimas = db.resenas.find({ producto_id: 101 }, {
+  _id: 0, producto_id: 0
+}).sort({ fecha: -1 }).limit(3).toArray()
+db.productos.updateOne({ _id: 101 }, { $set: { ultimas_resenas: ultimas } })
+const lara = { autor: "Lara P.", fecha: ISODate("2025-12-18"), puntuacion: 5 }
+const hugo = { autor: "Hugo T.", fecha: ISODate("2025-12-20"), puntuacion: 3 }
+db.resenas.insertMany([{ producto_id: 101, ...lara }, { producto_id: 101, ...hugo }])
+db.productos.updateOne({ _id: 101 }, {
+  $push: { ultimas_resenas: { $each: [lara, hugo], $sort: { fecha: -1 }, $slice: 3 } }
+})
+db.productos.findOne({ _id: 101 }).ultimas_resenas.map((r) => r.autor)
+
+// === 6. Tu turno ===
+
+bsonsize(db.clientes.findOne({ _id: 141 }))
+db.clientes.updateOne({ _id: 141 }, { $push: { direcciones: { $each: [
+  { calle: "Gran Vía 12", ciudad: "Valencia" },
+  { calle: "Mayor 3", ciudad: "Sevilla" }
+] } } })
+bsonsize(db.clientes.findOne({ _id: 141 }))

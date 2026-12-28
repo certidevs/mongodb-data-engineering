@@ -1,9 +1,8 @@
 # MongoDB Compass como cliente visual
 
-El código de la lección está en `leccion.js`.
-Con MongoDB arrancado y los datos cargados, ejecuta:
+Conectar Compass a Brújula, filtrar pedidos, ver qué campos tienen los productos y construir una agregación por etapas, con su equivalente en mongosh.
 
-```bash
-docker cp <carpeta-de-la-lección> mongodb:/tmp/lección
-docker compose exec -T mongodb mongosh --quiet brujula /tmp/lección/leccion.js
-```
+- `leccion.js`: lo que escribes en la barra de consultas y en el constructor de agregaciones de Compass
+- `ordenes.sh`: las órdenes de terminal de la lección, en orden
+
+Con MongoDB arrancado y los datos cargados, copia cada bloque en Compass.

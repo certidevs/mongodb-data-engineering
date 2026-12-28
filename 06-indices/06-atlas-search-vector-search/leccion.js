@@ -1,49 +1,93 @@
 // Búsqueda de texto y búsqueda vectorial
-//
-// Guion de la lección `tutorial-mongodb-atlas-search-vector-search`. Ejecuta de principio a fin cada
-// bloque de `bloques/` y, si uno muestra un error como hace la
-// lección, lo imprime y sigue con el siguiente.
-//
-// Copia primero la carpeta de la lección dentro del contenedor y
-// ejecútalo con el servidor arrancado y los datos cargados:
-//
-//     docker cp <carpeta-de-la-lección> mongodb:/tmp/lección
-//     docker compose exec -T mongodb mongosh --quiet brujula /tmp/lección/leccion.js
-//
-// Los datos de partida son los de Brújula; vuelve a cargarlos con
-// `docker compose exec mongodb mongosh --quiet --file /datos/cargar.js`.
+// Los bloques de la lección, en orden, para la consola de mongosh.
 
-const ruta = (relativo) =>
-  require("path").join(require("path").dirname(process.argv[process.argv.length - 1]), relativo);
+// === 1. MongoDB Search y sus índices ===
 
-try { load(ruta("bloques/01.js")) } catch (e) {
-  print("Bloque 1 (la lección lo muestra a propósito): " + e.message)
-}
+db.productos.createSearchIndex("lucene", {
+  mappings: { dynamic: false, fields: {
+    nombre: { type: "string", analyzer: "lucene.spanish" },
+    descripcion: { type: "string", analyzer: "lucene.spanish" }
+  } }
+})
+db.productos.getSearchIndexes().map((i) => [i.name, i.status])
+// El índice se construye en segundo plano: espera a que esté listo
+while (db.productos.getSearchIndexes().some((i) => i.status !== "READY")) sleep(500)
 
-try { load(ruta("bloques/02.js")) } catch (e) {
-  print("Bloque 2 (la lección lo muestra a propósito): " + e.message)
-}
+const buscar = (index, query, extra = {}) => db.productos.aggregate([
+  { $search: { index, text: { query, path: ["nombre", "descripcion"], ...extra } } },
+  { $limit: 5 },
+  { $project: { _id: 0, nombre: 1, puntos: { $meta: "searchScore" } } }
+]).toArray()
+buscar("lucene", "café")
+buscar("lucene", "cafe")
 
-try { load(ruta("bloques/03.js")) } catch (e) {
-  print("Bloque 3 (la lección lo muestra a propósito): " + e.message)
-}
+// === 2. Un analizador que quita las tildes ===
 
-try { load(ruta("bloques/04.js")) } catch (e) {
-  print("Bloque 4 (la lección lo muestra a propósito): " + e.message)
-}
+db.productos.createSearchIndex("tienda", {
+  analyzers: [{
+    name: "es_sin_tildes",
+    tokenizer: { type: "standard" },
+    tokenFilters: [
+      { type: "lowercase" },
+      { type: "icuFolding" },
+      { type: "snowballStemming", stemmerName: "spanish" }
+    ]
+  }],
+  mappings: { dynamic: false, fields: {
+    nombre: [
+      { type: "string", analyzer: "es_sin_tildes" },
+      { type: "autocomplete", analyzer: "es_sin_tildes", minGrams: 2 }
+    ],
+    descripcion: { type: "string", analyzer: "es_sin_tildes" },
+    categoria: { type: "token" }
+  } }
+})
+// El índice se construye en segundo plano: espera a que esté listo
+while (db.productos.getSearchIndexes().some((i) => i.status !== "READY")) sleep(500)
 
-try { load(ruta("bloques/05.js")) } catch (e) {
-  print("Bloque 5 (la lección lo muestra a propósito): " + e.message)
-}
+buscar("tienda", "cafe")
+db.productos.aggregate([
+  { $search: { index: "tienda", text: { query: "cafe", path: "descripcion" },
+      highlight: { path: "descripcion" } } },
+  { $project: { _id: 0, nombre: 1, marcas: { $meta: "searchHighlights" } } }
+])
 
-try { load(ruta("bloques/06.js")) } catch (e) {
-  print("Bloque 6 (la lección lo muestra a propósito): " + e.message)
-}
+// === 3. Errores de tecleo ===
 
-try { load(ruta("bloques/07.js")) } catch (e) {
-  print("Bloque 7 (la lección lo muestra a propósito): " + e.message)
-}
+buscar("tienda", "mochlia", { fuzzy: {} })
+buscar("lucene", "cafe", { fuzzy: {} })
 
-try { load(ruta("bloques/08.js")) } catch (e) {
-  print("Bloque 8 (la lección lo muestra a propósito): " + e.message)
-}
+// === 4. Que el nombre pese más ===
+
+const ponderada = (query) => db.productos.aggregate([
+  { $search: { index: "tienda", compound: { should: [
+    { text: { query, path: "nombre", score: { boost: { value: 3 } } } },
+    { text: { query, path: "descripcion" } }
+  ] } } },
+  { $limit: 3 },
+  { $project: { _id: 0, nombre: 1, puntos: { $meta: "searchScore" } } }
+])
+buscar("tienda", "cantimplora")
+ponderada("cantimplora")
+
+// === 5. Autocompletar y contar por categoría ===
+
+db.productos.aggregate([
+  { $search: { index: "tienda", autocomplete: { query: "moch", path: "nombre" } } },
+  { $project: { _id: 0, nombre: 1 } }
+])
+db.productos.aggregate([
+  { $searchMeta: { index: "tienda", facet: {
+    operator: { text: { query: "montaña", path: ["nombre", "descripcion"] } },
+    facets: { categorias: { type: "string", path: "categoria" } }
+  } } }
+])
+
+// === 6. Dos cosas que no dan error ===
+
+buscar("no_existe", "mochila")
+const termo = { _id: 900, nombre: "Termo Cafetera Ruta", categoria: "Accesorios",
+  descripcion: "Para llevar café caliente en la mochila." }
+db.productos.insertOne(termo); buscar("tienda", "cafetera")
+sleep(3000)
+buscar("tienda", "cafetera")

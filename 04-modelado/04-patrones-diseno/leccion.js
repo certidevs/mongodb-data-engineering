@@ -1,49 +1,86 @@
 // Patrones de diseño en MongoDB
-//
-// Guion de la lección `tutorial-mongodb-patrones-diseno`. Ejecuta de principio a fin cada
-// bloque de `bloques/` y, si uno muestra un error como hace la
-// lección, lo imprime y sigue con el siguiente.
-//
-// Copia primero la carpeta de la lección dentro del contenedor y
-// ejecútalo con el servidor arrancado y los datos cargados:
-//
-//     docker cp <carpeta-de-la-lección> mongodb:/tmp/lección
-//     docker compose exec -T mongodb mongosh --quiet brujula /tmp/lección/leccion.js
-//
-// Los datos de partida son los de Brújula; vuelve a cargarlos con
-// `docker compose exec mongodb mongosh --quiet --file /datos/cargar.js`.
+// Los bloques de la lección, en orden, para la consola de mongosh.
 
-const ruta = (relativo) =>
-  require("path").join(require("path").dirname(process.argv[process.argv.length - 1]), relativo);
+// === 1. Antes de empezar ===
 
-try { load(ruta("bloques/01.js")) } catch (e) {
-  print("Bloque 1 (la lección lo muestra a propósito): " + e.message)
-}
+const base = db.resenas.find({}, { _id: 0 }).toArray()
+for (let i = 0; i < 500; i++) db.resenas.insertMany(base.map((r) => ({ ...r })))
+db.resenas.createIndex({ producto_id: 1, fecha: -1 })
 
-try { load(ruta("bloques/02.js")) } catch (e) {
-  print("Bloque 2 (la lección lo muestra a propósito): " + e.message)
-}
+const catalogo = db.productos.find({}, { _id: 0 }).toArray()
+for (let i = 0; i < 1000; i++) db.catalogo.insertMany(catalogo.map((p) => ({ ...p })))
 
-try { load(ruta("bloques/03.js")) } catch (e) {
-  print("Bloque 3 (la lección lo muestra a propósito): " + e.message)
-}
+print("reseñas:", db.resenas.countDocuments(), "catálogo:", db.catalogo.countDocuments())
 
-try { load(ruta("bloques/04.js")) } catch (e) {
-  print("Bloque 4 (la lección lo muestra a propósito): " + e.message)
-}
+// === 2. Calculado: la nota media, ya hecha ===
 
-try { load(ruta("bloques/05.js")) } catch (e) {
-  print("Bloque 5 (la lección lo muestra a propósito): " + e.message)
-}
+db.resenas.aggregate([
+  { $match: { producto_id: 101 } },
+  { $group: { _id: "$producto_id", media: { $avg: "$puntuacion" }, total: { $sum: 1 } } }
+])
+db.resenas.find({
+  producto_id: 101
+}).explain("executionStats").executionStats.totalDocsExamined
 
-try { load(ruta("bloques/06.js")) } catch (e) {
-  print("Bloque 6 (la lección lo muestra a propósito): " + e.message)
-}
+db.resenas.aggregate([
+  { $group: { _id: "$producto_id", suma: { $sum: "$puntuacion" }, total: { $sum: 1 } } }
+]).forEach((r) => db.productos.updateOne(
+  { _id: r._id },
+  { $set: { valoracion: { suma: r.suma, total: r.total, media: r.suma / r.total } } }
+))
+db.productos.findOne({ _id: 101 }, { _id: 0, nombre: 1, valoracion: 1 })
+db.productos.find({ _id: 101 }).explain("executionStats").executionStats.totalDocsExamined
 
-try { load(ruta("bloques/07.js")) } catch (e) {
-  print("Bloque 7 (la lección lo muestra a propósito): " + e.message)
-}
+db.productos.updateOne({ _id: 101 }, [
+  { $set: {
+    "valoracion.suma": { $add: ["$valoracion.suma", 5] },
+    "valoracion.total": { $add: ["$valoracion.total", 1] }
+  } },
+  { $set: { "valoracion.media": { $divide: ["$valoracion.suma", "$valoracion.total"] } } }
+])
 
-try { load(ruta("bloques/08.js")) } catch (e) {
-  print("Bloque 8 (la lección lo muestra a propósito): " + e.message)
-}
+// === 3. Subconjunto: solo las últimas dentro ===
+
+const todas = db.resenas.find({ producto_id: 101 }, { _id: 0, producto_id: 0 }).toArray()
+db.productos.updateOne({ _id: 101 }, { $set: { resenas: todas } })
+print(bsonsize(db.productos.findOne({ _id: 101 })), "bytes con todas las reseñas")
+const ultimas = db.resenas.find({ producto_id: 101 }, {
+  _id: 0, producto_id: 0
+}).sort({ fecha: -1 }).limit(3).toArray()
+db.productos.updateOne({ _id: 101 },
+  { $set: { ultimas_resenas: ultimas }, $unset: { resenas: "" } })
+print(bsonsize(db.productos.findOne({ _id: 101 })), "bytes con las tres últimas")
+
+// === 4. Atributos: buscar por cualquier característica ===
+
+const claves = new Set()
+db.productos.find().forEach((p) =>
+  Object.keys(p.caracteristicas).forEach((k) => claves.add(k)))
+claves.size
+db.catalogo.find({
+  "caracteristicas.capacidad": "1 litro"
+}).explain("executionStats").executionStats.totalDocsExamined
+
+db.catalogo.updateMany({ caracteristicas: { $exists: true } }, [
+  { $set: { atributos: { $objectToArray: "$caracteristicas" } } },
+  { $unset: "caracteristicas" }
+])
+db.catalogo.createIndex({ "atributos.k": 1, "atributos.v": 1 })
+db.catalogo.find({
+  atributos: { $elemMatch: { k: "capacidad", v: "1 litro" } }
+}).explain("executionStats").executionStats.totalDocsExamined
+
+// === 5. Versionado: convivir con dos formas ===
+
+const migrar = [
+  { $set: { atributos: { $objectToArray: "$caracteristicas" }, version_esquema: 2 } },
+  { $unset: "caracteristicas" }
+]
+db.productos.updateMany({ categoria: "Acampada", version_esquema: { $ne: 2 } }, migrar)
+const nuevo = { "atributos.k": "peso" }
+const antiguo = { "caracteristicas.peso": { $exists: true } }
+print(db.productos.countDocuments(nuevo), "con el formato nuevo")
+print(db.productos.countDocuments(antiguo), "con el antiguo")
+print(db.productos.countDocuments({ $or: [nuevo, antiguo] }), "con cualquiera de los dos")
+db.productos.updateMany({ version_esquema: { $ne: 2 } }, migrar)
+print(db.productos.countDocuments(nuevo), "al terminar")

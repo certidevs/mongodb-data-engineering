@@ -1,37 +1,35 @@
 // mongosh para explorar y automatizar MongoDB
-//
-// Guion de la lección `tutorial-mongodb-mongosh`. Ejecuta de principio a fin cada
-// bloque de `bloques/` y, si uno muestra un error como hace la
-// lección, lo imprime y sigue con el siguiente.
-//
-// Copia primero la carpeta de la lección dentro del contenedor y
-// ejecútalo con el servidor arrancado y los datos cargados:
-//
-//     docker cp <carpeta-de-la-lección> mongodb:/tmp/lección
-//     docker compose exec -T mongodb mongosh --quiet brujula /tmp/lección/leccion.js
-//
-// Los datos de partida son los de Brújula; vuelve a cargarlos con
-// `docker compose exec mongodb mongosh --quiet --file /datos/cargar.js`.
+// Los bloques de la lección, en orden, para la consola de mongosh.
 
-const ruta = (relativo) =>
-  require("path").join(require("path").dirname(process.argv[process.argv.length - 1]), relativo);
+// === 1. Ver qué hay dentro ===
 
-try { load(ruta("bloques/01.js")) } catch (e) {
-  print("Bloque 1 (la lección lo muestra a propósito): " + e.message)
-}
+show dbs
+show collections
+db.pedidos.countDocuments()
+db.productos.findOne({}, { nombre: 1, precio: 1, stock: 1 })
 
-try { load(ruta("bloques/02.js")) } catch (e) {
-  print("Bloque 2 (la lección lo muestra a propósito): " + e.message)
-}
+// === 2. Una base no existe hasta que escribes ===
 
-try { load(ruta("bloques/03.js")) } catch (e) {
-  print("Bloque 3 (la lección lo muestra a propósito): " + e.message)
-}
+use brujula_pruebas
+show dbs
+db.notas.insertOne({ texto: "Revisar el stock" })
+show dbs
 
-try { load(ruta("bloques/04.js")) } catch (e) {
-  print("Bloque 4 (la lección lo muestra a propósito): " + e.message)
-}
+// === 3. El nombre mal escrito ===
 
-try { load(ruta("bloques/05.js")) } catch (e) {
-  print("Bloque 5 (la lección lo muestra a propósito): " + e.message)
-}
+use brujla
+db.productos.insertOne({ nombre: "Frontal Alud", precio: Decimal128("24.90") })
+db.productos.countDocuments()
+use brujula
+db.productos.countDocuments()
+
+use brujla
+db.getName()
+db.dropDatabase()
+
+// === 4. Variables y bucles en mongosh ===
+
+const pocas = { stock: { $lt: 10 } }
+const campos = { nombre: 1, stock: 1 }
+const agotandose = db.productos.find(pocas, campos).sort({ stock: 1 })
+agotandose.forEach((p) => print(`${p.nombre}: quedan ${p.stock}`))

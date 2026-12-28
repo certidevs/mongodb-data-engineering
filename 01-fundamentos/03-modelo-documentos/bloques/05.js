@@ -1,5 +1,0 @@
-const pedido = db.pedidos.findOne({ _id: 56128 }, { fecha: 1, total: 1 })
-JSON.stringify(pedido)
-db.copia.insertOne(JSON.parse(JSON.stringify(pedido)))
-db.copia.findOne({}, { _id: 0, fecha: { $type: "$fecha" }, total: { $type: "$total" } })
-EJSON.stringify(pedido)

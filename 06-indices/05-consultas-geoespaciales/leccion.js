@@ -1,49 +1,57 @@
 // Consultas geoespaciales
-//
-// Guion de la lección `tutorial-mongodb-consultas-geoespaciales`. Ejecuta de principio a fin cada
-// bloque de `bloques/` y, si uno muestra un error como hace la
-// lección, lo imprime y sigue con el siguiente.
-//
-// Copia primero la carpeta de la lección dentro del contenedor y
-// ejecútalo con el servidor arrancado y los datos cargados:
-//
-//     docker cp <carpeta-de-la-lección> mongodb:/tmp/lección
-//     docker compose exec -T mongodb mongosh --quiet brujula /tmp/lección/leccion.js
-//
-// Los datos de partida son los de Brújula; vuelve a cargarlos con
-// `docker compose exec mongodb mongosh --quiet --file /datos/cargar.js`.
+// Los bloques de la lección, en orden, para la consola de mongosh.
 
-const ruta = (relativo) =>
-  require("path").join(require("path").dirname(process.argv[process.argv.length - 1]), relativo);
+// === 1. Seis tiendas con su punto ===
 
-try { load(ruta("bloques/01.js")) } catch (e) {
-  print("Bloque 1 (la lección lo muestra a propósito): " + e.message)
-}
+db.tiendas.drop()
+const punto = (lon, lat) => ({ type: "Point", coordinates: [lon, lat] })
+db.tiendas.insertMany([
+  { _id: "Madrid", punto: punto(-3.704, 40.417), disponibles: [101, 123] },
+  { _id: "Barcelona", punto: punto(2.173, 41.385), disponibles: [101, 121] },
+  { _id: "Valencia", punto: punto(-0.376, 39.47), disponibles: [123] },
+  { _id: "Sevilla", punto: punto(-5.984, 37.389), disponibles: [101, 121] },
+  { _id: "Bilbao", punto: punto(-2.935, 43.263), disponibles: [121, 123] },
+  { _id: "Zaragoza", punto: punto(-0.877, 41.649), disponibles: [101] }
+])
 
-try { load(ruta("bloques/02.js")) } catch (e) {
-  print("Bloque 2 (la lección lo muestra a propósito): " + e.message)
-}
+// === 2. Sin índice, $near falla ===
 
-try { load(ruta("bloques/03.js")) } catch (e) {
-  print("Bloque 3 (la lección lo muestra a propósito): " + e.message)
-}
+// Da error a propósito: unable to find index for $geoNear query
+const malaga = punto(-4.421, 36.721)
+db.tiendas.find({ punto: { $near: { $geometry: malaga } } })
 
-try { load(ruta("bloques/04.js")) } catch (e) {
-  print("Bloque 4 (la lección lo muestra a propósito): " + e.message)
-}
+// === 3. El índice 2dsphere ordena por cercanía ===
 
-try { load(ruta("bloques/05.js")) } catch (e) {
-  print("Bloque 5 (la lección lo muestra a propósito): " + e.message)
-}
+db.tiendas.createIndex({ punto: "2dsphere" })
+db.tiendas.find({ punto: { $near: { $geometry: malaga } } }, { _id: 1 }).limit(3)
 
-try { load(ruta("bloques/06.js")) } catch (e) {
-  print("Bloque 6 (la lección lo muestra a propósito): " + e.message)
-}
+db.tiendas.find(
+  { punto: { $near: { $geometry: malaga, $maxDistance: 300000 } } }, { _id: 1 }
+)
 
-try { load(ruta("bloques/07.js")) } catch (e) {
-  print("Bloque 7 (la lección lo muestra a propósito): " + e.message)
-}
+// === 4. La distancia con $geoNear ===
 
-try { load(ruta("bloques/08.js")) } catch (e) {
-  print("Bloque 8 (la lección lo muestra a propósito): " + e.message)
-}
+const cercanas = (desde, filtro = {}) => db.tiendas.aggregate([
+  { $geoNear: {
+      near: desde, distanceField: "km", distanceMultiplier: 0.001, query: filtro
+  } },
+  { $project: { km: { $round: ["$km", 0] } } }
+])
+cercanas(malaga)
+
+// === 5. La más cercana que tiene el saco ===
+
+cercanas(malaga, { disponibles: 123 })
+
+// === 6. La longitud va primero ===
+
+db.tiendas.insertOne({ _id: "Madrid mal", punto: punto(40.417, -3.704) })
+cercanas(malaga, { _id: { $in: ["Madrid", "Madrid mal"] } })
+db.tiendas.deleteOne({ _id: "Madrid mal" })
+
+// === 7. Las tiendas de una zona de reparto ===
+
+const levante = { type: "Polygon", coordinates: [[
+  [-1.8, 38.5], [1.0, 38.5], [3.5, 41.5], [3.5, 42.5], [-1.8, 42.5], [-1.8, 38.5]
+]] }
+db.tiendas.find({ punto: { $geoWithin: { $geometry: levante } } }, { _id: 1 })

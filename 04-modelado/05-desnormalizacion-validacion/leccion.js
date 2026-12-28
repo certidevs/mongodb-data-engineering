@@ -1,45 +1,75 @@
 // Desnormalización y validación de esquemas en MongoDB
-//
-// Guion de la lección `tutorial-mongodb-desnormalizacion-validacion`. Ejecuta de principio a fin cada
-// bloque de `bloques/` y, si uno muestra un error como hace la
-// lección, lo imprime y sigue con el siguiente.
-//
-// Copia primero la carpeta de la lección dentro del contenedor y
-// ejecútalo con el servidor arrancado y los datos cargados:
-//
-//     docker cp <carpeta-de-la-lección> mongodb:/tmp/lección
-//     docker compose exec -T mongodb mongosh --quiet brujula /tmp/lección/leccion.js
-//
-// Los datos de partida son los de Brújula; vuelve a cargarlos con
-// `docker compose exec mongodb mongosh --quiet --file /datos/cargar.js`.
+// Los bloques de la lección, en orden, para la consola de mongosh.
 
-const ruta = (relativo) =>
-  require("path").join(require("path").dirname(process.argv[process.argv.length - 1]), relativo);
+// === 1. Una foto que no debe cambiar ===
 
-try { load(ruta("bloques/01.js")) } catch (e) {
-  print("Bloque 1 (la lección lo muestra a propósito): " + e.message)
+db.productos.updateOne({ _id: 131 }, { $set: { precio: Decimal128("49.50") } })
+db.productos.findOne({ _id: 131 }, { _id: 0, nombre: 1, precio: 1 })
+db.pedidos.findOne({ _id: 50001 },
+  { _id: 0, "lineas.nombre": 1, "lineas.precio": 1, total: 1 })
+
+// === 2. Una copia que se queda vieja ===
+
+db.clientes.updateOne({ _id: 141 }, { $set: { "direccion.ciudad": "Sevilla" } })
+db.pedidos.countDocuments({ "cliente._id": 141, "cliente.ciudad": { $ne: "Sevilla" } })
+
+db.pedidos.aggregate([
+  { $lookup: {
+    from: "clientes", localField: "cliente._id", foreignField: "_id", as: "original"
+  } },
+  { $match: { $expr: {
+    $ne: ["$cliente.ciudad", { $first: "$original.direccion.ciudad" }]
+  } } },
+  { $count: "copias_viejas" }
+])
+
+// === 3. Ponerlas al día con updateMany ===
+
+function cronometrar(accion) {
+  const inicio = Date.now()
+  const resultado = accion()
+  print(Date.now() - inicio, "ms")
+  return resultado
 }
+cronometrar(() => db.pedidos.updateMany(
+  { "cliente._id": 141 }, { $set: { "cliente.ciudad": "Sevilla" } }
+))
 
-try { load(ruta("bloques/02.js")) } catch (e) {
-  print("Bloque 2 (la lección lo muestra a propósito): " + e.message)
-}
+// === 4. Las dos escrituras a la vez ===
 
-try { load(ruta("bloques/03.js")) } catch (e) {
-  print("Bloque 3 (la lección lo muestra a propósito): " + e.message)
-}
+// Da error a propósito: se ha caído la conexión
+const sesion = db.getMongo().startSession()
+const tienda = sesion.getDatabase("brujula")
+sesion.withTransaction(() => {
+  tienda.clientes.updateOne({ _id: 141 }, { $set: { "direccion.ciudad": "Zaragoza" } })
+  throw new Error("se ha caído la conexión")
+})
+db.clientes.findOne({ _id: 141 }, { _id: 0, "direccion.ciudad": 1 })
 
-try { load(ruta("bloques/04.js")) } catch (e) {
-  print("Bloque 4 (la lección lo muestra a propósito): " + e.message)
-}
+cronometrar(() => sesion.withTransaction(() => {
+  tienda.clientes.updateOne({ _id: 141 }, { $set: { "direccion.ciudad": "Zaragoza" } })
+  tienda.pedidos.updateMany({ "cliente._id": 141 },
+    { $set: { "cliente.ciudad": "Zaragoza" } })
+}))
+sesion.endSession()
 
-try { load(ruta("bloques/05.js")) } catch (e) {
-  print("Bloque 5 (la lección lo muestra a propósito): " + e.message)
-}
+// === 5. Validar lo que se copia ===
 
-try { load(ruta("bloques/06.js")) } catch (e) {
-  print("Bloque 6 (la lección lo muestra a propósito): " + e.message)
+// Da error a propósito: Document failed validation
+db.runCommand({ collMod: "pedidos", validator: { $jsonSchema: {
+  properties: {
+    cliente: { required: ["_id", "nombre", "ciudad"] },
+    total: { bsonType: "double" }
+  }
+} } }).ok
+const pedido = {
+  _id: 60000, cliente: { _id: 141, nombre: "Vera Castro", ciudad: "Zaragoza" }
 }
-
-try { load(ruta("bloques/07.js")) } catch (e) {
-  print("Bloque 7 (la lección lo muestra a propósito): " + e.message)
-}
+db.pedidos.insertOne({ ...pedido, total: 199.00 })
+db.runCommand({ collMod: "pedidos", validator: { $jsonSchema: {
+  properties: {
+    cliente: { required: ["_id", "nombre", "ciudad"] },
+    total: { bsonType: ["int", "double", "decimal"] }
+  }
+} } }).ok
+db.pedidos.insertOne({ ...pedido, total: 199.00 })

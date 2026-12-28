@@ -1,0 +1,32 @@
+x-nodo: &nodo
+  image: mongo:9.0
+  command: ["--replSet", "rs0", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.25"]
+  healthcheck:
+    test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+    interval: 30s
+    timeout: 20s
+    retries: 10
+    start_period: 60s
+    start_interval: 5s
+
+services:
+  mongo1:
+    <<: *nodo
+    volumes: ["datos1:/data/db", "../datos:/datos:ro"]
+  mongo2:
+    <<: *nodo
+    volumes: ["datos2:/data/db"]
+  mongo3:
+    <<: *nodo
+    volumes: ["datos3:/data/db"]
+  python:
+    image: ghcr.io/astral-sh/uv:python3.14-trixie-slim
+    profiles: ["programa"]
+    working_dir: /app
+    volumes: [".:/app"]
+    entrypoint: ["uv", "run", "--quiet", "--with", "pymongo", "python"]
+
+volumes:
+  datos1:
+  datos2:
+  datos3:

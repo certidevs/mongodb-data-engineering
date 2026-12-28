@@ -1,45 +1,82 @@
 // Actualizaciones avanzadas y en bloque
-//
-// Guion de la lección `tutorial-mongodb-update-avanzado`. Ejecuta de principio a fin cada
-// bloque de `bloques/` y, si uno muestra un error como hace la
-// lección, lo imprime y sigue con el siguiente.
-//
-// Copia primero la carpeta de la lección dentro del contenedor y
-// ejecútalo con el servidor arrancado y los datos cargados:
-//
-//     docker cp <carpeta-de-la-lección> mongodb:/tmp/lección
-//     docker compose exec -T mongodb mongosh --quiet brujula /tmp/lección/leccion.js
-//
-// Los datos de partida son los de Brújula; vuelve a cargarlos con
-// `docker compose exec mongodb mongosh --quiet --file /datos/cargar.js`.
+// Los bloques de la lección, en orden, para la consola de mongosh.
 
-const ruta = (relativo) =>
-  require("path").join(require("path").dirname(process.argv[process.argv.length - 1]), relativo);
+// === 1. Leer, calcular y escribir pierde cambios ===
 
-try { load(ruta("bloques/01.js")) } catch (e) {
-  print("Bloque 1 (la lección lo muestra a propósito): " + e.message)
+const leidoA = db.pedidos.findOne({ _id: 50001 }).total
+const leidoB = db.pedidos.findOne({ _id: 50001 }).total
+leidoA
+db.pedidos.updateOne({ _id: 50001 }, { $set: { total: Decimal128("64.50") } })
+db.pedidos.updateOne({ _id: 50001 }, { $set: { total: Decimal128("63.00") } })
+db.pedidos.findOne({ _id: 50001 }, { total: 1 })
+db.pedidos.updateOne(
+  { _id: 50001, total: leidoB }, { $set: { total: Decimal128("63.00") } }
+)
+
+// === 2. Que calcule el servidor: una pipeline ===
+
+db.pedidos.updateOne({ _id: 50001 }, { $set: { total: Decimal128("60.00") } })
+
+const resto = { $subtract: [1, "$$l.descuento"] }
+const importe = { $multiply: ["$$l.unidades", "$$l.precio", resto] }
+const porLinea = { $map: { input: "$lineas", as: "l", in: importe } }
+const suma = { $sum: porLinea }
+const total = { $round: [suma, 2] }
+
+const nueva = {
+  producto_id: 133, nombre: "Cantimplora térmica Ésera", unidades: 1,
+  precio: Decimal128("29.90"), descuento: 0
 }
+const juntar = { $concatArrays: ["$lineas", [nueva]] }
+const etapas = [{ $set: { lineas: juntar } }, { $set: { total } }]
+db.pedidos.updateOne({ _id: 50001 }, etapas)
+db.pedidos.findOne({ _id: 50001 }, { _id: 0, total: 1 })
 
-try { load(ruta("bloques/02.js")) } catch (e) {
-  print("Bloque 2 (la lección lo muestra a propósito): " + e.message)
-}
+// === 3. Recalcular todos los pedidos ===
 
-try { load(ruta("bloques/03.js")) } catch (e) {
-  print("Bloque 3 (la lección lo muestra a propósito): " + e.message)
-}
+db.pedidos.findOne({ _id: 50291 }, { total: 1 })
+db.pedidos.updateMany({}, [{ $set: { total } }])
+db.pedidos.findOne({ _id: 50291 }, { total: 1 })
+const millonesima = Decimal128("0.000001")
+const comercial = { $round: [{ $add: [suma, millonesima] }, 2] }
+db.pedidos.updateMany({}, [{ $set: { total: comercial } }])
+db.pedidos.updateMany({}, [{ $set: { total: comercial } }])
 
-try { load(ruta("bloques/04.js")) } catch (e) {
-  print("Bloque 4 (la lección lo muestra a propósito): " + e.message)
-}
+// === 4. El siguiente número de pedido ===
 
-try { load(ruta("bloques/05.js")) } catch (e) {
-  print("Bloque 5 (la lección lo muestra a propósito): " + e.message)
-}
+db.contadores.insertOne({ _id: "pedidos", valor: 56273 })
+db.contadores.findOneAndUpdate({ _id: "pedidos" }, { $inc: { valor: 1 } })
+db.contadores.findOneAndUpdate(
+  { _id: "pedidos" }, { $inc: { valor: 1 } }, { returnDocument: "after" }
+)
 
-try { load(ruta("bloques/06.js")) } catch (e) {
-  print("Bloque 6 (la lección lo muestra a propósito): " + e.message)
-}
+db.tareas.insertMany([
+  { _id: 1, tipo: "enviar factura", estado: "pendiente",
+    creada: ISODate("2025-12-31T09:00:00Z") },
+  { _id: 2, tipo: "preparar paquete", estado: "pendiente",
+    creada: ISODate("2025-12-31T08:00:00Z") }
+])
+db.tareas.updateOne(
+  { estado: "pendiente" }, { $set: { estado: "en curso" } }, { sort: { creada: 1 } }
+)
+db.tareas.findOneAndUpdate(
+  { estado: "pendiente" }, { $set: { estado: "en curso" } },
+  { sort: { creada: 1 }, returnDocument: "after" }
+)
 
-try { load(ruta("bloques/07.js")) } catch (e) {
-  print("Bloque 7 (la lección lo muestra a propósito): " + e.message)
-}
+// === 5. replaceOne cambia el documento entero ===
+
+db.productos.replaceOne(
+  { _id: 135 }, { nombre: "Mapa plegable Pirineos", precio: Decimal128("14.50") }
+)
+db.productos.findOne({ _id: 135 })
+
+// === 6. Muchos cambios a la vez: bulkWrite ===
+
+db.productos.bulkWrite([
+  { insertOne: { document: { _id: 137, nombre: "Linterna Cima", categoria: "Electrónica",
+      precio: Decimal128("19.90"), coste: Decimal128("9.10"), stock: 40 } } },
+  { updateOne: { filter: { _id: 101 }, update: { $inc: { stock: 20 } } } },
+  { updateMany: {
+      filter: { categoria: "Ropa" }, update: { $set: { temporada: "invierno" } } } }
+])

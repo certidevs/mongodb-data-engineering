@@ -3,8 +3,8 @@
 Material de trabajo del [curso de MongoDB](https://campus.certidevs.com/catalogo/cursos/certificado-completo-mongodb)
 de CertiDevs, con el código de sus 61 lecciones.
 
-Aquí está el material de trabajo del curso: los guiones de `mongosh` y los
-programas de cada lección, ejecutables de principio a fin con los datos de
+Aquí está el material de trabajo del curso: los guiones de `mongosh`, las
+órdenes de terminal y los programas de cada lección, sobre los datos de
 Brújula, y algún extra para practicar. **No sustituye al curso**: las
 explicaciones, las capturas y los retos evaluables están en el campus.
 
@@ -49,8 +49,8 @@ saldo: no hay claves que configurar. La única lección que usa un modelo,
 | 9. Seguridad y producción | 7 | [`09-seguridad-produccion`](09-seguridad-produccion/) |
 
 Cada lección es una carpeta `NN-nombre` con su `README.md` y el código de la
-lección: un `leccion.js` que ejecuta los bloques de `bloques/` en orden
-cuando la lección trabaja en `mongosh`, o los ficheros de programa que la
+lección: un `leccion.js` con sus bloques en orden cuando se trabaja en
+`mongosh`, las órdenes de terminal en `ordenes.sh` o los programas que la
 lección nombra. El `README` dice qué hay y cómo se ejecuta; la explicación
 del tema está en la lección del curso.
 
@@ -90,4 +90,15 @@ uv run pytest
 
 Las pruebas de `herramientas/` no necesitan servidor: usan clientes falsos.
 Las prácticas se comprueban ejecutando su enunciado, que debe fallar, y su
-solución, que debe pasar.
+solución, que debe pasar. Con MongoDB arrancado, los guiones de las lecciones
+se pasan por `mongosh` con los datos recién cargados:
+
+```bash
+# Todos, o solo la carpeta que le digas
+.github/comprobar-guiones.sh
+.github/comprobar-guiones.sh 03-crud/01-insert
+```
+
+Algunos bloques fallan porque la lección enseña ese error: llevan delante el
+comentario `Da error a propósito`. Los módulos 8 y 9 no entran, porque cada
+lección levanta su propio servidor con su `ordenes.sh`.

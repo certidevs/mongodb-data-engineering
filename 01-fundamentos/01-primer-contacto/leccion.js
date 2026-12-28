@@ -1,33 +1,23 @@
 // Tu primera base de datos en MongoDB
-//
-// Guion de la lección `tutorial-mongodb-primer-contacto`. Ejecuta de principio a fin cada
-// bloque de `bloques/` y, si uno muestra un error como hace la
-// lección, lo imprime y sigue con el siguiente.
-//
-// Copia primero la carpeta de la lección dentro del contenedor y
-// ejecútalo con el servidor arrancado y los datos cargados:
-//
-//     docker cp <carpeta-de-la-lección> mongodb:/tmp/lección
-//     docker compose exec -T mongodb mongosh --quiet brujula /tmp/lección/leccion.js
-//
-// Los datos de partida son los de Brújula; vuelve a cargarlos con
-// `docker compose exec mongodb mongosh --quiet --file /datos/cargar.js`.
+// Los bloques de la lección, en orden, para la consola de mongosh.
 
-const ruta = (relativo) =>
-  require("path").join(require("path").dirname(process.argv[process.argv.length - 1]), relativo);
+// === 1. Tres órdenes y dentro ===
 
-try { load(ruta("bloques/01.js")) } catch (e) {
-  print("Bloque 1 (la lección lo muestra a propósito): " + e.message)
-}
+show collections
+db.productos.findOne({ nombre: "Botas Aneto" })
 
-try { load(ruta("bloques/02.js")) } catch (e) {
-  print("Bloque 2 (la lección lo muestra a propósito): " + e.message)
-}
+// === 2. Dos productos, características distintas ===
 
-try { load(ruta("bloques/03.js")) } catch (e) {
-  print("Bloque 3 (la lección lo muestra a propósito): " + e.message)
-}
+db.productos.findOne(
+  { nombre: "Mochila Peñalara 20 L" },
+  { _id: 0, nombre: 1, caracteristicas: 1 }
+)
 
-try { load(ruta("bloques/04.js")) } catch (e) {
-  print("Bloque 4 (la lección lo muestra a propósito): " + e.message)
-}
+// === 3. Una consulta que ya sirve ===
+
+db.productos.find({ precio: { $lt: 50 } }, { _id: 0, nombre: 1, precio: 1 })
+db.productos.countDocuments({ precio: { $lt: 50 } })
+
+// === 4. Un pedido entero en una sola lectura ===
+
+db.pedidos.findOne({ _id: 56128 })

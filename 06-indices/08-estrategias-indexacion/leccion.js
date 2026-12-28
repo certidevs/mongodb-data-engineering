@@ -1,65 +1,89 @@
 // Estrategias de indexación en MongoDB
-//
-// Guion de la lección `tutorial-mongodb-estrategias-indexacion`. Ejecuta de principio a fin cada
-// bloque de `bloques/` y, si uno muestra un error como hace la
-// lección, lo imprime y sigue con el siguiente.
-//
-// Copia primero la carpeta de la lección dentro del contenedor y
-// ejecútalo con el servidor arrancado y los datos cargados:
-//
-//     docker cp <carpeta-de-la-lección> mongodb:/tmp/lección
-//     docker compose exec -T mongodb mongosh --quiet brujula /tmp/lección/leccion.js
-//
-// Los datos de partida son los de Brújula; vuelve a cargarlos con
-// `docker compose exec mongodb mongosh --quiet --file /datos/cargar.js`.
+// Los bloques de la lección, en orden, para la consola de mongosh.
 
-const ruta = (relativo) =>
-  require("path").join(require("path").dirname(process.argv[process.argv.length - 1]), relativo);
+// === 1. Los índices que se han ido acumulando ===
 
-try { load(ruta("bloques/01.js")) } catch (e) {
-  print("Bloque 1 (la lección lo muestra a propósito): " + e.message)
+db.pedidos.createIndex({ estado: 1 })
+db.pedidos.createIndex({ estado: 1, fecha: -1 })
+db.pedidos.createIndex({ "cliente._id": 1 })
+db.pedidos.createIndex({ "cliente._id": 1, fecha: -1 })
+db.pedidos.createIndex({ canal: 1 })
+db.pedidos.createIndex({ total: 1 })
+
+db.pedidos.find({ "cliente._id": 23 }).sort({ fecha: -1 }).itcount()
+db.pedidos.find({ "cliente._id": 67 }).itcount()
+db.pedidos.find({ estado: "Devuelto" }).sort({ fecha: -1 }).limit(20).itcount()
+db.pedidos.find({ estado: "Cancelado" }).itcount()
+db.pedidos.find({ canal: "Web", fecha: { $gte: ISODate("2025-12-24") } }).itcount()
+
+// === 2. ¿Cuáles se usan y cuánto ocupan? ===
+
+const informe = () => {
+  db.adminCommand({ fsync: 1 })
+  const etapa = { $collStats: { storageStats: { scale: 1024 } } }
+  const datos = db.pedidos.aggregate([etapa]).toArray()[0]
+  return db.pedidos.aggregate([{ $indexStats: {} }]).toArray()
+    .map((i) => ({ indice: i.name, usos: Number(i.accesses.ops),
+      KB: datos.storageStats.indexSizes[i.name] }))
+    .sort((a, b) => a.indice.localeCompare(b.indice))
+}
+console.table(informe())
+
+// === 3. Uno que sobra aunque se use ===
+
+const coste = (consulta) => {
+  const e = consulta.explain("executionStats")
+  const plan = JSON.stringify(e.queryPlanner.winningPlan)
+  const indice = (plan.match(/"indexName":"([^"]+)"/) || [])[1] ?? "ninguno"
+  const s = e.executionStats
+  return { indice, claves: s.totalKeysExamined, docs: s.totalDocsExamined }
 }
 
-try { load(ruta("bloques/02.js")) } catch (e) {
-  print("Bloque 2 (la lección lo muestra a propósito): " + e.message)
-}
+coste(db.pedidos.find({ estado: "Cancelado" }))
+db.pedidos.hideIndex("estado_1")
+coste(db.pedidos.find({ estado: "Cancelado" }))
 
-try { load(ruta("bloques/03.js")) } catch (e) {
-  print("Bloque 3 (la lección lo muestra a propósito): " + e.message)
-}
+db.pedidos.dropIndex("estado_1")
 
-try { load(ruta("bloques/04.js")) } catch (e) {
-  print("Bloque 4 (la lección lo muestra a propósito): " + e.message)
-}
+// === 4. Un índice solo para los pendientes ===
 
-try { load(ruta("bloques/05.js")) } catch (e) {
-  print("Bloque 5 (la lección lo muestra a propósito): " + e.message)
-}
+db.pedidos.updateMany(
+  { fecha: { $gte: ISODate("2025-12-24") } },
+  { $set: { estado: "Pendiente" } }
+)
 
-try { load(ruta("bloques/06.js")) } catch (e) {
-  print("Bloque 6 (la lección lo muestra a propósito): " + e.message)
-}
+db.pedidos.createIndex(
+  { fecha: 1 },
+  { name: "pendientes", partialFilterExpression: { estado: "Pendiente" } }
+)
+db.pedidos.validate().keysPerIndex
+console.table(informe())
 
-try { load(ruta("bloques/07.js")) } catch (e) {
-  print("Bloque 7 (la lección lo muestra a propósito): " + e.message)
-}
+db.pedidos.hideIndex("estado_1_fecha_-1")
+coste(db.pedidos.find({ estado: "Pendiente" }).sort({ fecha: 1 }))
+coste(db.pedidos.find({ fecha: { $gte: ISODate("2025-12-30") } }))
+db.pedidos.unhideIndex("estado_1_fecha_-1")
 
-try { load(ruta("bloques/08.js")) } catch (e) {
-  print("Bloque 8 (la lección lo muestra a propósito): " + e.message)
-}
+db.pedidos.dropIndex("pendientes")
 
-try { load(ruta("bloques/09.js")) } catch (e) {
-  print("Bloque 9 (la lección lo muestra a propósito): " + e.message)
-}
+// === 5. Carritos que caducan solos ===
 
-try { load(ruta("bloques/10.js")) } catch (e) {
-  print("Bloque 10 (la lección lo muestra a propósito): " + e.message)
-}
+db.carritos.drop()
+db.carritos.insertMany([
+  { _id: 1, cliente_id: 23, actualizado: new Date(Date.now() - 2 * 86400000) },
+  { _id: 2, cliente_id: 67, actualizado: new Date() }
+])
+db.carritos.createIndex({ actualizado: 1 }, { expireAfterSeconds: 86400 })
+sleep(70000)
+db.carritos.find()
 
-try { load(ruta("bloques/11.js")) } catch (e) {
-  print("Bloque 11 (la lección lo muestra a propósito): " + e.message)
-}
+// === 6. Un índice para las características ===
 
-try { load(ruta("bloques/12.js")) } catch (e) {
-  print("Bloque 12 (la lección lo muestra a propósito): " + e.message)
-}
+db.productos.createIndex({ "caracteristicas.$**": 1 })
+db.productos.validate().keysPerIndex
+coste(db.productos.find({ "caracteristicas.impermeabilidad": { $exists: true } }))
+
+// === 7. Usar un índice no siempre compensa ===
+
+coste(db.pedidos.find({ estado: "Entregado" }))
+coste(db.pedidos.find({ estado: "Entregado" }).hint({ $natural: 1 }))

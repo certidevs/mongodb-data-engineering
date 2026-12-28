@@ -1,33 +1,28 @@
 // Replica sets en MongoDB
-//
-// Guion de la lección `tutorial-mongodb-replica-sets`. Ejecuta de principio a fin cada
-// bloque de `bloques/` y, si uno muestra un error como hace la
-// lección, lo imprime y sigue con el siguiente.
-//
-// Copia primero la carpeta de la lección dentro del contenedor y
-// ejecútalo con el servidor arrancado y los datos cargados:
-//
-//     docker cp <carpeta-de-la-lección> mongodb:/tmp/lección
-//     docker compose exec -T mongodb mongosh --quiet brujula /tmp/lección/leccion.js
-//
-// Los datos de partida son los de Brújula; vuelve a cargarlos con
-// `docker compose exec mongodb mongosh --quiet --file /datos/cargar.js`.
+// Los bloques de la lección, en orden, para la consola de mongosh.
 
-const ruta = (relativo) =>
-  require("path").join(require("path").dirname(process.argv[process.argv.length - 1]), relativo);
+// === 1. Leer rs.status() por partes ===
 
-try { load(ruta("bloques/01.js")) } catch (e) {
-  print("Bloque 1 (la lección lo muestra a propósito): " + e.message)
-}
+const s = rs.status()
+({ set: s.set, term: s.term, majorityVoteCount: s.majorityVoteCount })
+s.members.map(({ name, stateStr, health, syncSourceHost }) =>
+  ({ name, stateStr, health, syncSourceHost }))
 
-try { load(ruta("bloques/02.js")) } catch (e) {
-  print("Bloque 2 (la lección lo muestra a propósito): " + e.message)
-}
+// === 2. El nodo caído vuelve y se pone al día ===
 
-try { load(ruta("bloques/03.js")) } catch (e) {
-  print("Bloque 3 (la lección lo muestra a propósito): " + e.message)
-}
+db.pedidos.countDocuments({ _id: { $gte: 60000 } })
+rs.status().members.map(({ name, stateStr, syncSourceHost }) =>
+  ({ name, stateStr, syncSourceHost }))
 
-try { load(ruta("bloques/04.js")) } catch (e) {
-  print("Bloque 4 (la lección lo muestra a propósito): " + e.message)
-}
+use local
+db.oplog.rs.find(
+  { ns: "brujula.pedidos", op: "i" },
+  { _id: 0, op: 1, ns: 1, o: 1, ts: 1 }
+).sort({ $natural: -1 }).limit(1)
+rs.printReplicationInfo()
+
+// === 3. Dos nodos caídos: se lee y no se escribe ===
+
+db.hello().isWritablePrimary
+db.pedidos.countDocuments()
+db.pedidos.insertOne({ _id: 60031, canal: "Web" })

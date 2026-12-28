@@ -1,57 +1,66 @@
 // Introducción a los índices en MongoDB
-//
-// Guion de la lección `tutorial-mongodb-indices-introduccion`. Ejecuta de principio a fin cada
-// bloque de `bloques/` y, si uno muestra un error como hace la
-// lección, lo imprime y sigue con el siguiente.
-//
-// Copia primero la carpeta de la lección dentro del contenedor y
-// ejecútalo con el servidor arrancado y los datos cargados:
-//
-//     docker cp <carpeta-de-la-lección> mongodb:/tmp/lección
-//     docker compose exec -T mongodb mongosh --quiet brujula /tmp/lección/leccion.js
-//
-// Los datos de partida son los de Brújula; vuelve a cargarlos con
-// `docker compose exec mongodb mongosh --quiet --file /datos/cargar.js`.
+// Los bloques de la lección, en orden, para la consola de mongosh.
 
-const ruta = (relativo) =>
-  require("path").join(require("path").dirname(process.argv[process.argv.length - 1]), relativo);
+// === 1. Contar el trabajo de una consulta ===
 
-try { load(ruta("bloques/01.js")) } catch (e) {
-  print("Bloque 1 (la lección lo muestra a propósito): " + e.message)
+db.pedidos.find({ "cliente._id": 23 }, { fecha: 1, total: 1 })
+
+const trabajo = (consulta) => {
+  const plan = consulta.explain("executionStats")
+  const datos = plan.executionStats
+  return {
+    devueltos: datos.nReturned,
+    claves: datos.totalKeysExamined,
+    leidos: datos.totalDocsExamined,
+    etapa: plan.queryPlanner.winningPlan.stage
+  }
 }
 
-try { load(ruta("bloques/02.js")) } catch (e) {
-  print("Bloque 2 (la lección lo muestra a propósito): " + e.message)
-}
+trabajo(db.pedidos.find({ "cliente._id": 23 }))
 
-try { load(ruta("bloques/03.js")) } catch (e) {
-  print("Bloque 3 (la lección lo muestra a propósito): " + e.message)
-}
+// === 2. Qué es un índice ===
 
-try { load(ruta("bloques/04.js")) } catch (e) {
-  print("Bloque 4 (la lección lo muestra a propósito): " + e.message)
-}
+db.pedidos.createIndex({ "cliente._id": 1 })
+trabajo(db.pedidos.find({ "cliente._id": 23 }))
 
-try { load(ruta("bloques/05.js")) } catch (e) {
-  print("Bloque 5 (la lección lo muestra a propósito): " + e.message)
-}
+// === 3. El índice de _id y los tuyos ===
 
-try { load(ruta("bloques/06.js")) } catch (e) {
-  print("Bloque 6 (la lección lo muestra a propósito): " + e.message)
-}
+db.pedidos.getIndexes()
 
-try { load(ruta("bloques/07.js")) } catch (e) {
-  print("Bloque 7 (la lección lo muestra a propósito): " + e.message)
-}
+// Da error a propósito: Index already exists with a different name: cliente._id_1
+// Da error a propósito: cannot drop _id index
+db.pedidos.createIndex({ "cliente._id": 1 }, { name: "por_cliente" })
+db.pedidos.dropIndex("_id_")
 
-try { load(ruta("bloques/08.js")) } catch (e) {
-  print("Bloque 8 (la lección lo muestra a propósito): " + e.message)
-}
+// === 4. Lo que cuesta un índice ===
 
-try { load(ruta("bloques/09.js")) } catch (e) {
-  print("Bloque 9 (la lección lo muestra a propósito): " + e.message)
-}
+db.adminCommand({ fsync: 1 }).ok
+({ bytes: db.pedidos.totalIndexSize() })
 
-try { load(ruta("bloques/10.js")) } catch (e) {
-  print("Bloque 10 (la lección lo muestra a propósito): " + e.message)
+db.sin_indices.drop()
+db.con_indices.drop()
+db.system.profile.drop()
+for (const campo of ["fecha", "estado", "canal", "total"]) {
+  db.con_indices.createIndex({ [campo]: 1 })
 }
+const todos = db.pedidos.find().toArray()
+db.setProfilingLevel(2).ok
+db.sin_indices.insertMany(todos).acknowledged
+db.con_indices.insertMany(todos).acknowledged
+db.setProfilingLevel(0).ok
+db.system.profile.find({ op: "insert" }, { _id: 0, ns: 1, keysInserted: 1 })
+
+// === 5. Un correo que no se repite ===
+
+// Da error a propósito: Index build failed: E11000 duplicate key error
+db.clientes.createIndex({ email: 1 }, { unique: true })
+db.clientes.countDocuments({ email: null })
+
+// Da error a propósito: E11000 duplicate key error collection: brujula.clientes index: email_1 dup key: { email: "irene.serrano.23@example.com" }
+db.clientes.createIndex(
+  { email: 1 },
+  { unique: true, partialFilterExpression: { email: { $gt: "" } } }
+)
+db.clientes.insertOne({ _id: 9001, email: "irene.serrano.23@example.com" })
+db.clientes.insertOne({ _id: 9002, email: null })
+trabajo(db.clientes.find({ email: "irene.serrano.23@example.com" }))

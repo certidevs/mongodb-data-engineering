@@ -1,49 +1,58 @@
 // Índices de texto y geoespaciales en MongoDB
-//
-// Guion de la lección `tutorial-mongodb-indices-texto-geoespaciales`. Ejecuta de principio a fin cada
-// bloque de `bloques/` y, si uno muestra un error como hace la
-// lección, lo imprime y sigue con el siguiente.
-//
-// Copia primero la carpeta de la lección dentro del contenedor y
-// ejecútalo con el servidor arrancado y los datos cargados:
-//
-//     docker cp <carpeta-de-la-lección> mongodb:/tmp/lección
-//     docker compose exec -T mongodb mongosh --quiet brujula /tmp/lección/leccion.js
-//
-// Los datos de partida son los de Brújula; vuelve a cargarlos con
-// `docker compose exec mongodb mongosh --quiet --file /datos/cargar.js`.
+// Los bloques de la lección, en orden, para la consola de mongosh.
 
-const ruta = (relativo) =>
-  require("path").join(require("path").dirname(process.argv[process.argv.length - 1]), relativo);
+// === 1. Un índice de texto en español ===
 
-try { load(ruta("bloques/01.js")) } catch (e) {
-  print("Bloque 1 (la lección lo muestra a propósito): " + e.message)
-}
+db.productos.createIndex(
+  { nombre: "text", descripcion: "text" },
+  { default_language: "spanish" }
+)
 
-try { load(ruta("bloques/02.js")) } catch (e) {
-  print("Bloque 2 (la lección lo muestra a propósito): " + e.message)
-}
+// === 2. Buscar y ordenar por relevancia ===
 
-try { load(ruta("bloques/03.js")) } catch (e) {
-  print("Bloque 3 (la lección lo muestra a propósito): " + e.message)
-}
+const buscar = (texto) => db.productos.find(
+  { $text: { $search: texto } },
+  { _id: 0, nombre: 1, puntos: { $meta: "textScore" } }
+).sort({ puntos: { $meta: "textScore" } })
+buscar("mochila").limit(5)
 
-try { load(ruta("bloques/04.js")) } catch (e) {
-  print("Bloque 4 (la lección lo muestra a propósito): " + e.message)
-}
+buscar("saco dormir")
+buscar('"saco de dormir"')
 
-try { load(ruta("bloques/05.js")) } catch (e) {
-  print("Bloque 5 (la lección lo muestra a propósito): " + e.message)
-}
+db.productos.find(
+  { $text: { $search: "mochila" }, precio: { $lt: Decimal128("60") } },
+  { _id: 0, nombre: 1, precio: 1 }
+)
 
-try { load(ruta("bloques/06.js")) } catch (e) {
-  print("Bloque 6 (la lección lo muestra a propósito): " + e.message)
-}
+// === 3. Que el nombre pese más ===
 
-try { load(ruta("bloques/07.js")) } catch (e) {
-  print("Bloque 7 (la lección lo muestra a propósito): " + e.message)
-}
+// Da error a propósito: An equivalent index already exists with a different name and options
+db.productos.createIndex({ categoria: "text" })
 
-try { load(ruta("bloques/08.js")) } catch (e) {
-  print("Bloque 8 (la lección lo muestra a propósito): " + e.message)
-}
+db.productos.dropIndex("nombre_text_descripcion_text").ok
+const opciones = { default_language: "spanish", weights: { nombre: 10 } }
+db.productos.createIndex({ nombre: "text", descripcion: "text" }, opciones)
+buscar("mochila").limit(5)
+
+// === 4. La tilde cambia la raíz ===
+
+db.productos.countDocuments({ $text: { $search: "batería" } })
+db.productos.countDocuments({ $text: { $search: "bateria" } })
+buscar("batería")
+const raiz = (texto) => db.productos.find(
+  { $text: { $search: texto } }
+).explain().queryPlanner.winningPlan.parsedTextQuery.terms
+raiz("batería")
+raiz("bateria")
+
+// === 5. Buscar por cercanía con 2dsphere ===
+
+db.tiendas.drop()
+db.tiendas.insertMany([
+  { nombre: "Brújula Bilbao", punto: { type: "Point", coordinates: [-2.935, 43.263] } },
+  { nombre: "Brújula Zaragoza", punto: { type: "Point", coordinates: [-0.877, 41.649] } },
+  { nombre: "Brújula Madrid", punto: { type: "Point", coordinates: [-3.704, 40.417] } }
+])
+db.tiendas.createIndex({ punto: "2dsphere" })
+const cliente = { type: "Point", coordinates: [-0.376, 39.47] }
+db.tiendas.find({ punto: { $near: { $geometry: cliente } } }, { _id: 0, nombre: 1 })

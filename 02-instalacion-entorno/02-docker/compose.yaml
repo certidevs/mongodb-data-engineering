@@ -1,0 +1,16 @@
+services:
+  mongodb:
+    image: mongodb/mongodb-atlas-local:9.0
+    hostname: mongodb
+    ports:
+      - "127.0.0.1:27017:27017"
+    volumes:
+      - datos:/data/db
+      - config:/data/configdb
+      - busqueda:/data/mongot
+      - ./datos:/datos:ro
+
+volumes:
+  datos:
+  config:
+  busqueda:

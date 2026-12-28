@@ -1,53 +1,61 @@
 // Índices simples, compuestos y multikey en MongoDB
-//
-// Guion de la lección `tutorial-mongodb-indices-simples-compuestos`. Ejecuta de principio a fin cada
-// bloque de `bloques/` y, si uno muestra un error como hace la
-// lección, lo imprime y sigue con el siguiente.
-//
-// Copia primero la carpeta de la lección dentro del contenedor y
-// ejecútalo con el servidor arrancado y los datos cargados:
-//
-//     docker cp <carpeta-de-la-lección> mongodb:/tmp/lección
-//     docker compose exec -T mongodb mongosh --quiet brujula /tmp/lección/leccion.js
-//
-// Los datos de partida son los de Brújula; vuelve a cargarlos con
-// `docker compose exec mongodb mongosh --quiet --file /datos/cargar.js`.
+// Los bloques de la lección, en orden, para la consola de mongosh.
 
-const ruta = (relativo) =>
-  require("path").join(require("path").dirname(process.argv[process.argv.length - 1]), relativo);
+// === 1. Un índice sobre un solo campo ===
 
-try { load(ruta("bloques/01.js")) } catch (e) {
-  print("Bloque 1 (la lección lo muestra a propósito): " + e.message)
+const entregados = (minimo) => db.pedidos.find(
+  { estado: "Entregado", total: { $gte: Decimal128(minimo) } }
+).sort({ fecha: -1 }).limit(20)
+
+const coste = (consulta) => {
+  const informe = consulta.explain("executionStats")
+  const plan = JSON.stringify(informe.queryPlanner.winningPlan)
+  const cifras = informe.executionStats
+  return { devueltos: cifras.nReturned, claves: cifras.totalKeysExamined,
+    documentos: cifras.totalDocsExamined, sort: plan.includes('"SORT"') }
 }
 
-try { load(ruta("bloques/02.js")) } catch (e) {
-  print("Bloque 2 (la lección lo muestra a propósito): " + e.message)
-}
+db.pedidos.createIndex({ estado: 1 })
+coste(entregados("200"))
 
-try { load(ruta("bloques/03.js")) } catch (e) {
-  print("Bloque 3 (la lección lo muestra a propósito): " + e.message)
-}
+// === 2. El índice compuesto ordena por varios campos ===
 
-try { load(ruta("bloques/04.js")) } catch (e) {
-  print("Bloque 4 (la lección lo muestra a propósito): " + e.message)
-}
+db.pedidos.dropIndex("estado_1")
+const esr = { estado: 1, fecha: -1, total: 1 }
+db.pedidos.createIndex(esr)
+db.pedidos.find({ estado: "Entregado" }).hint(esr).returnKey(true).limit(5)
 
-try { load(ruta("bloques/05.js")) } catch (e) {
-  print("Bloque 5 (la lección lo muestra a propósito): " + e.message)
-}
+// === 3. Tres órdenes para la misma consulta ===
 
-try { load(ruta("bloques/06.js")) } catch (e) {
-  print("Bloque 6 (la lección lo muestra a propósito): " + e.message)
-}
+const ers = { estado: 1, total: 1, fecha: -1 }
+const res = { total: 1, estado: 1, fecha: -1 }
+db.pedidos.createIndex(ers)
+db.pedidos.createIndex(res)
+coste(entregados("200").hint(esr))
+coste(entregados("200").hint(ers))
+coste(entregados("200").hint(res))
 
-try { load(ruta("bloques/07.js")) } catch (e) {
-  print("Bloque 7 (la lección lo muestra a propósito): " + e.message)
-}
+// === 4. Cuándo gana otro orden ===
 
-try { load(ruta("bloques/08.js")) } catch (e) {
-  print("Bloque 8 (la lección lo muestra a propósito): " + e.message)
-}
+coste(entregados("700").hint(esr))
+coste(entregados("700").hint(ers))
+coste(entregados("700"))
 
-try { load(ruta("bloques/09.js")) } catch (e) {
-  print("Bloque 9 (la lección lo muestra a propósito): " + e.message)
-}
+// === 5. Los primeros campos deciden qué consultas sirven ===
+
+db.pedidos.dropIndex(ers)
+db.pedidos.dropIndex(res)
+
+// === 6. Índices multikey ===
+
+db.productos.createIndex({ tallas: 1 })
+db.pedidos.createIndex({ "lineas.producto_id": 1 })
+db.productos.validate().keysPerIndex
+db.pedidos.validate().keysPerIndex
+coste(db.pedidos.find({ "lineas.producto_id": 101 }))
+
+// === 7. Solo un array por índice ===
+
+// Da error a propósito: cannot index parallel arrays [colores] [tallas]
+db.productos.createIndex({ tallas: 1, colores: 1 })
+db.productos.updateOne({ _id: 101 }, { $set: { colores: ["verde", "marrón"] } })

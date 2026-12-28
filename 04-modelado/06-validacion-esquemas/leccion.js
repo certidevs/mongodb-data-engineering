@@ -1,61 +1,90 @@
 // Validación de esquemas
-//
-// Guion de la lección `tutorial-mongodb-validacion-esquemas`. Ejecuta de principio a fin cada
-// bloque de `bloques/` y, si uno muestra un error como hace la
-// lección, lo imprime y sigue con el siguiente.
-//
-// Copia primero la carpeta de la lección dentro del contenedor y
-// ejecútalo con el servidor arrancado y los datos cargados:
-//
-//     docker cp <carpeta-de-la-lección> mongodb:/tmp/lección
-//     docker compose exec -T mongodb mongosh --quiet brujula /tmp/lección/leccion.js
-//
-// Los datos de partida son los de Brújula; vuelve a cargarlos con
-// `docker compose exec mongodb mongosh --quiet --file /datos/cargar.js`.
+// Los bloques de la lección, en orden, para la consola de mongosh.
 
-const ruta = (relativo) =>
-  require("path").join(require("path").dirname(process.argv[process.argv.length - 1]), relativo);
+// === 1. Sin reglas entra todo ===
 
-try { load(ruta("bloques/01.js")) } catch (e) {
-  print("Bloque 1 (la lección lo muestra a propósito): " + e.message)
+db.productos.insertOne({ _id: 901, nombre: "Cantimplora", categoria: "Accesorios",
+  precio: -5, stock: 10 })
+db.productos.insertOne({ _id: 902, nombre: "Funda de saco", categoria: "Acampada",
+  precio: "12,90", stock: 5 })
+db.productos.find({}, { _id: 0, nombre: 1, precio: 1 }).sort({ precio: 1 }).limit(1)
+db.productos.find({}, { _id: 0, nombre: 1, precio: 1 }).sort({ precio: -1 }).limit(1)
+
+// === 2. El contrato con $jsonSchema ===
+
+const esquema = {
+  bsonType: "object",
+  required: ["nombre", "categoria", "precio", "stock"],
+  properties: {
+    nombre: { bsonType: "string" },
+    categoria: { bsonType: "string" },
+    precio: { bsonType: ["int", "double", "decimal"], minimum: 0 },
+    stock: { bsonType: "int", minimum: 0 }
+  }
+}
+db.runCommand({ collMod: "productos", validator: { $jsonSchema: esquema } }).ok
+
+// === 3. El error y su motivo ===
+
+try {
+  db.productos.insertOne({ _id: 903, nombre: "Gorro", categoria: "Ropa",
+    precio: -5, stock: 3 })
+} catch (e) {
+  printjson(e.errInfo.details)
 }
 
-try { load(ruta("bloques/02.js")) } catch (e) {
-  print("Bloque 2 (la lección lo muestra a propósito): " + e.message)
-}
+// === 4. Los que ya incumplían ===
 
-try { load(ruta("bloques/03.js")) } catch (e) {
-  print("Bloque 3 (la lección lo muestra a propósito): " + e.message)
-}
+db.productos.find({ $nor: [{ $jsonSchema: esquema }] }, { nombre: 1, precio: 1 })
 
-try { load(ruta("bloques/04.js")) } catch (e) {
-  print("Bloque 4 (la lección lo muestra a propósito): " + e.message)
+try {
+  db.productos.updateOne({ _id: 901 }, { $set: { stock: 8 } })
+} catch (e) {
+  print(e.message)
 }
+db.runCommand({ collMod: "productos", validationLevel: "moderate" }).ok
+db.productos.updateOne({ _id: 901 }, { $set: { stock: 8 } })
 
-try { load(ruta("bloques/05.js")) } catch (e) {
-  print("Bloque 5 (la lección lo muestra a propósito): " + e.message)
-}
+// === 5. Nivel y acción ===
 
-try { load(ruta("bloques/06.js")) } catch (e) {
-  print("Bloque 6 (la lección lo muestra a propósito): " + e.message)
-}
+db.runCommand({ collMod: "productos",
+  validationLevel: "strict", validationAction: "warn" }).ok
+db.productos.insertOne({ _id: 904, nombre: "Linterna", categoria: "Electrónica",
+  precio: -1, stock: 2 })
+db.adminCommand({ getLog: "global" }).log.filter(
+  (l) => l.includes("would fail validation")
+).map((l) => JSON.parse(l).attr.document)
 
-try { load(ruta("bloques/07.js")) } catch (e) {
-  print("Bloque 7 (la lección lo muestra a propósito): " + e.message)
-}
+// === 6. Ver las reglas activas ===
 
-try { load(ruta("bloques/08.js")) } catch (e) {
-  print("Bloque 8 (la lección lo muestra a propósito): " + e.message)
-}
+db.getCollectionInfos({ name: "productos" })[0].options
 
-try { load(ruta("bloques/09.js")) } catch (e) {
-  print("Bloque 9 (la lección lo muestra a propósito): " + e.message)
-}
+// === 7. constraint: que todos cumplan ===
 
-try { load(ruta("bloques/10.js")) } catch (e) {
-  print("Bloque 10 (la lección lo muestra a propósito): " + e.message)
-}
+// Da error a propósito: Cannot upgrade validationLevel to 'constraint': the collection contains documents that do not satisfy the validator
+db.runCommand({ collMod: "productos",
+  validationLevel: "strict", validationAction: "error" }).ok
+db.runCommand({ collMod: "productos", prepareConstraintValidationLevel: true }).ok
+db.runCommand({ collMod: "productos", validationLevel: "constraint" }).ok
 
-try { load(ruta("bloques/11.js")) } catch (e) {
-  print("Bloque 11 (la lección lo muestra a propósito): " + e.message)
+const precios = [[901, "5.00"], [902, "12.90"], [904, "1.00"]]
+precios.forEach(([id, precio]) =>
+  db.productos.updateOne({ _id: id }, { $set: { precio: Decimal128(precio) } }))
+const cambio = db.runCommand({ collMod: "productos", validationLevel: "constraint" })
+print("constraint activado:", cambio.ok)
+
+// === 8. Lo que un validador no comprueba ===
+
+db.createCollection("pedidos_nuevos", { validator: { $jsonSchema: {
+  properties: { lineas: { bsonType: "array", minItems: 1, items: {
+    required: ["producto_id"], properties: { producto_id: { bsonType: "int" } }
+  } } }
+} } })
+db.pedidos_nuevos.insertOne({ lineas: [{ producto_id: 999 }] })
+db.productos.countDocuments({ _id: 999 })
+
+// === 9. Tu turno ===
+
+esquema.properties.tallas = {
+  bsonType: "array", items: { bsonType: "string" }, uniqueItems: true
 }

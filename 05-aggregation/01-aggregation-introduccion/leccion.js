@@ -1,41 +1,45 @@
 // Introducción al aggregation pipeline de MongoDB
-//
-// Guion de la lección `tutorial-mongodb-aggregation-introduccion`. Ejecuta de principio a fin cada
-// bloque de `bloques/` y, si uno muestra un error como hace la
-// lección, lo imprime y sigue con el siguiente.
-//
-// Copia primero la carpeta de la lección dentro del contenedor y
-// ejecútalo con el servidor arrancado y los datos cargados:
-//
-//     docker cp <carpeta-de-la-lección> mongodb:/tmp/lección
-//     docker compose exec -T mongodb mongosh --quiet brujula /tmp/lección/leccion.js
-//
-// Los datos de partida son los de Brújula; vuelve a cargarlos con
-// `docker compose exec mongodb mongosh --quiet --file /datos/cargar.js`.
+// Los bloques de la lección, en orden, para la consola de mongosh.
 
-const ruta = (relativo) =>
-  require("path").join(require("path").dirname(process.argv[process.argv.length - 1]), relativo);
+// === 1. Buscar pedidos no es sumarlos ===
 
-try { load(ruta("bloques/01.js")) } catch (e) {
-  print("Bloque 1 (la lección lo muestra a propósito): " + e.message)
-}
+db.pedidos.find({ estado: "Entregado" }, { canal: 1, total: 1 }).limit(2)
 
-try { load(ruta("bloques/02.js")) } catch (e) {
-  print("Bloque 2 (la lección lo muestra a propósito): " + e.message)
-}
+// === 2. Filtra con $match y cuenta con $count ===
 
-try { load(ruta("bloques/03.js")) } catch (e) {
-  print("Bloque 3 (la lección lo muestra a propósito): " + e.message)
-}
+db.pedidos.aggregate([
+  { $match: { estado: "Entregado" } },
+  { $count: "pedidos" }
+])
 
-try { load(ruta("bloques/04.js")) } catch (e) {
-  print("Bloque 4 (la lección lo muestra a propósito): " + e.message)
-}
+// === 3. Suma por canal con $group ===
 
-try { load(ruta("bloques/05.js")) } catch (e) {
-  print("Bloque 5 (la lección lo muestra a propósito): " + e.message)
-}
+db.pedidos.aggregate([
+  { $match: { estado: "Entregado" } },
+  { $group: { _id: "$canal", pedidos: { $sum: 1 }, importe: { $sum: "$total" } } }
+])
 
-try { load(ruta("bloques/06.js")) } catch (e) {
-  print("Bloque 6 (la lección lo muestra a propósito): " + e.message)
-}
+// === 4. Ordena el informe y suma el total ===
+
+db.pedidos.aggregate([
+  { $match: { estado: "Entregado" } },
+  { $group: { _id: "$canal", pedidos: { $sum: 1 }, importe: { $sum: "$total" } } },
+  { $sort: { importe: -1 } }
+])
+
+db.pedidos.aggregate([
+  { $match: { estado: "Entregado" } },
+  { $group: { _id: null, pedidos: { $sum: 1 }, importe: { $sum: "$total" } } }
+])
+
+// === 5. Qué pasa si olvidas el filtro ===
+
+db.pedidos.aggregate([
+  { $group: { _id: "$canal", importe: { $sum: "$total" } } },
+  { $sort: { importe: -1 } }
+])
+
+db.pedidos.aggregate([
+  { $group: { _id: "$estado", pedidos: { $sum: 1 }, importe: { $sum: "$total" } } },
+  { $sort: { importe: -1 } }
+])

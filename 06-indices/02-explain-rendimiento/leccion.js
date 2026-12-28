@@ -1,45 +1,52 @@
 // explain() para analizar planes de ejecución en MongoDB
-//
-// Guion de la lección `tutorial-mongodb-explain-rendimiento`. Ejecuta de principio a fin cada
-// bloque de `bloques/` y, si uno muestra un error como hace la
-// lección, lo imprime y sigue con el siguiente.
-//
-// Copia primero la carpeta de la lección dentro del contenedor y
-// ejecútalo con el servidor arrancado y los datos cargados:
-//
-//     docker cp <carpeta-de-la-lección> mongodb:/tmp/lección
-//     docker compose exec -T mongodb mongosh --quiet brujula /tmp/lección/leccion.js
-//
-// Los datos de partida son los de Brújula; vuelve a cargarlos con
-// `docker compose exec mongodb mongosh --quiet --file /datos/cargar.js`.
+// Los bloques de la lección, en orden, para la consola de mongosh.
 
-const ruta = (relativo) =>
-  require("path").join(require("path").dirname(process.argv[process.argv.length - 1]), relativo);
+// === 1. La consulta que se va a medir ===
 
-try { load(ruta("bloques/01.js")) } catch (e) {
-  print("Bloque 1 (la lección lo muestra a propósito): " + e.message)
+const recientes = { fecha: { $gte: ISODate("2025-12-24") } }
+db.pedidos.find(recientes).sort({ fecha: -1 })
+
+// === 2. Tres niveles de detalle ===
+
+const informe = db.pedidos.find(recientes).sort({ fecha: -1 }).explain("executionStats")
+const etapas = (plan) =>
+  plan.inputStage ? `${plan.stage} < ${etapas(plan.inputStage)}` : plan.stage
+const cifras = (informe) => {
+  const { nReturned, totalKeysExamined, totalDocsExamined } = informe.executionStats
+  return { nReturned, totalKeysExamined, totalDocsExamined }
 }
+informe.queryPlanner.winningPlan
+cifras(informe)
 
-try { load(ruta("bloques/02.js")) } catch (e) {
-  print("Bloque 2 (la lección lo muestra a propósito): " + e.message)
-}
+// === 3. La misma consulta con un índice ===
 
-try { load(ruta("bloques/03.js")) } catch (e) {
-  print("Bloque 3 (la lección lo muestra a propósito): " + e.message)
-}
+db.pedidos.createIndex({ fecha: 1 })
+const conIndice = db.pedidos.find(recientes).sort({ fecha: -1 }).explain("executionStats")
+conIndice.queryPlanner.winningPlan
+cifras(conIndice)
 
-try { load(ruta("bloques/04.js")) } catch (e) {
-  print("Bloque 4 (la lección lo muestra a propósito): " + e.message)
-}
+// === 4. Un SORT que vuelve ===
 
-try { load(ruta("bloques/05.js")) } catch (e) {
-  print("Bloque 5 (la lección lo muestra a propósito): " + e.message)
-}
+const porImporte = db.pedidos.find(recientes).sort({ total: -1 }).explain("executionStats")
+etapas(porImporte.queryPlanner.winningPlan)
+cifras(porImporte)
 
-try { load(ruta("bloques/06.js")) } catch (e) {
-  print("Bloque 6 (la lección lo muestra a propósito): " + e.message)
-}
+// === 5. Una consulta que no lee documentos ===
 
-try { load(ruta("bloques/07.js")) } catch (e) {
-  print("Bloque 7 (la lección lo muestra a propósito): " + e.message)
-}
+const cubierta = db.pedidos.find(recientes, { _id: 0, fecha: 1 }).explain("executionStats")
+etapas(cubierta.queryPlanner.winningPlan)
+cifras(cubierta)
+
+const conNombre = { _id: 0, fecha: 1, "cliente.nombre": 1 }
+const sinCubrir = db.pedidos.find(recientes, conNombre).explain("executionStats")
+etapas(sinCubrir.queryPlanner.winningPlan)
+cifras(sinCubrir)
+
+// === 6. El plan de una agregación ===
+
+const ventas = db.pedidos.explain("executionStats").aggregate([
+  { $match: { fecha: { $gte: ISODate("2025-12-24") } } },
+  { $group: { _id: "$canal", total: { $sum: "$total" } } }
+])
+etapas(ventas.queryPlanner.winningPlan.queryPlan)
+cifras(ventas)
