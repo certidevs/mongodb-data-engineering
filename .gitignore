@@ -1,0 +1,35 @@
+# Entorno y metadatos de uv
+.venv/
+python-latest.txt
+
+# Datos descargados: no se suben, se bajan con datos/descargar.py
+datos/*.zip
+datos/*.json
+datos/*.csv
+datos/*.js
+datos/LEEME.txt
+compose.yaml
+
+# Ficheros que generan las lecciones y las prácticas
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+.ipynb_checkpoints/
+*.log
+salidas/
+vectores.json
+datos/vectores.json
+
+# Node
+node_modules/
+package-lock.json
+
+# Editores y sistema
+.vscode/
+.idea/
+.DS_Store
+.env
+
+# Java
+target/

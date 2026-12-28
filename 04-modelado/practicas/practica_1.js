@@ -1,0 +1,42 @@
+// Práctica 1: Validar un cupón
+//
+// Crea la colección `practicas_cupones` con una validación `$jsonSchema`
+// que exija `codigo` como texto y `descuento` entre 0 y 1.
+//
+// Rellena las funciones marcadas con TODO y ejecuta:
+//
+//     docker cp 04-modelado/practicas mongodb:/tmp/practicas
+//     docker compose exec -T mongodb mongosh --quiet brujula /tmp/practicas/practica_1.js
+//
+// Cuando pasen las comprobaciones de abajo, la práctica está hecha. La
+// solución está en soluciones/practica_1_resuelta.js.
+
+
+function comprobar(condicion, mensaje) {
+  if (!condicion) throw new Error("Falta: " + mensaje)
+}
+
+function preparar() {
+  db.practicas_cupones.drop()
+}
+
+// Crea la colección con la validación indicada.
+function crear_coleccion() {
+  // TODO: implementa crear_coleccion.
+  throw new Error("Falta por resolver: crear_coleccion");
+}
+// Intenta guardar el documento y devuelve true si se guarda.
+function acepta(doc) {
+  // TODO: implementa acepta.
+  throw new Error("Falta por resolver: acepta");
+}
+
+preparar();
+
+crear_coleccion()
+comprobar(acepta({ codigo: "VELETA10", descuento: 0.1 }), "Un cupón válido se guarda")
+comprobar(!acepta({ codigo: "MALO", descuento: 2 }), "Un descuento mayor que 1 se rechaza")
+comprobar(!acepta({ descuento: 0.1 }), "Sin código no se guarda")
+comprobar(db.practicas_cupones.countDocuments() === 1, "Solo queda el válido")
+
+print("Práctica superada: la validación guarda lo bueno y rechaza lo malo.")

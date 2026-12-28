@@ -1,0 +1,6 @@
+{
+  "name": "nodejs-mongoose",
+  "type": "module",
+  "private": true,
+  "dependencies": { "mongodb": "8", "mongoose": "9" }
+}

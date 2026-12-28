@@ -1,0 +1,7 @@
+const sesion = db.getMongo().startSession()
+const tienda = sesion.getDatabase("prueba")
+sesion.startTransaction()
+tienda.productos.insertOne({ nombre: "Frontal Alud", stock: 3 })
+tienda.pedidos.insertOne({ producto: "Frontal Alud", unidades: 1 })
+sesion.commitTransaction()
+print("Transacción confirmada")

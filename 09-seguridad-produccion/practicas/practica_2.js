@@ -1,0 +1,35 @@
+// Práctica 2: Guardar sin duplicar
+//
+// En producción, guardar el mismo documento dos veces no debe fallar el
+// programa: devuelve `nuevo` la primera vez y `ya estaba` la segunda.
+//
+// Rellena las funciones marcadas con TODO y ejecuta:
+//
+//     docker cp 09-seguridad-produccion/practicas mongodb:/tmp/practicas
+//     docker compose exec -T mongodb mongosh --quiet brujula /tmp/practicas/practica_2.js
+//
+// Cuando pasen las comprobaciones de abajo, la práctica está hecha. La
+// solución está en soluciones/practica_2_resuelta.js.
+
+
+function comprobar(condicion, mensaje) {
+  if (!condicion) throw new Error("Falta: " + mensaje)
+}
+
+function preparar() {
+  db.practicas_registro.drop()
+}
+
+// Guarda el registro con `_id` 42. Devuelve "nuevo" o "ya estaba".
+function guardar_registro() {
+  // TODO: implementa guardar_registro.
+  throw new Error("Falta por resolver: guardar_registro");
+}
+
+preparar();
+
+comprobar(guardar_registro() === "nuevo", "La primera vez se guarda")
+comprobar(guardar_registro() === "ya estaba", "La segunda vez no duplica")
+comprobar(db.practicas_registro.countDocuments() === 1, "Queda un solo registro")
+
+print("Práctica superada: guardar dos veces es seguro.")

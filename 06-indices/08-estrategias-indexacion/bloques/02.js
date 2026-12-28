@@ -1,0 +1,5 @@
+db.pedidos.find({ "cliente._id": 23 }).sort({ fecha: -1 }).itcount()
+db.pedidos.find({ "cliente._id": 67 }).itcount()
+db.pedidos.find({ estado: "Devuelto" }).sort({ fecha: -1 }).limit(20).itcount()
+db.pedidos.find({ estado: "Cancelado" }).itcount()
+db.pedidos.find({ canal: "Web", fecha: { $gte: ISODate("2025-12-24") } }).itcount()

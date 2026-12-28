@@ -1,0 +1,6 @@
+{
+  "name": "conexiones-buenas-practicas",
+  "type": "module",
+  "private": true,
+  "dependencies": { "mongodb": "8" }
+}

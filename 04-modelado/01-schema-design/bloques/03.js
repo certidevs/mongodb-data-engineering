@@ -1,0 +1,5 @@
+const producto = db.productos.findOne({ _id: 101 })
+const resenas = db.resenas.find({ producto_id: 101 }).toArray()
+db.ficha.insertOne({ ...producto, resenas })
+print("A:", bsonsize(producto), "bytes y", resenas.length, "reseñas aparte")
+print("B:", bsonsize(db.ficha.findOne()), "bytes en un documento")

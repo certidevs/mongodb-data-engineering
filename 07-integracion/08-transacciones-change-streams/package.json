@@ -1,0 +1,6 @@
+{
+  "name": "transacciones-change-streams",
+  "type": "module",
+  "private": true,
+  "dependencies": { "mongodb": "8" }
+}

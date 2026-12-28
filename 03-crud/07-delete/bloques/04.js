@@ -1,0 +1,5 @@
+db.productos.updateOne({ _id: 135 }, { $currentDate: { borrado: true } })
+db.productos.countDocuments()
+db.productos.countDocuments({ borrado: null })
+db.productos.find({ nombre: /^M/ }, { _id: 0, nombre: 1 })
+db.productos.find({ nombre: /^M/, borrado: null }, { _id: 0, nombre: 1 })

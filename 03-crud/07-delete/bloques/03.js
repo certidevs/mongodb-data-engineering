@@ -1,0 +1,6 @@
+const copia = db.pruebas.insertMany(db.resenas.find().toArray())
+db.pruebas.createIndex({ puntuacion: 1 })
+db.pruebas.deleteMany({})
+db.pruebas.getIndexes()
+db.pruebas.drop()
+db.getCollectionNames()

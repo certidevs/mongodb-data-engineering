@@ -1,0 +1,6 @@
+{
+  "name": "01-nodejs-driver",
+  "type": "module",
+  "private": true,
+  "dependencies": { "mongodb": "8" }
+}
