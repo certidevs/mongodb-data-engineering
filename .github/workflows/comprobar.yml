@@ -37,6 +37,12 @@ jobs:
       - name: Ejecutar las pruebas
         run: uv run pytest -q
 
+      - name: Hacer sitio en el disco
+        # El buscador de MongoDB no construye índices nuevos con el disco por encima del 85 %
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /usr/share/swift /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
+
       - name: Arrancar MongoDB y cargar los datos
         run: |
           docker compose up -d --wait

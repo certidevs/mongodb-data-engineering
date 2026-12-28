@@ -27,7 +27,7 @@ for carpeta in "$@"; do
     echo "bien    $guion ($esperados errores a propósito)"
   else
     echo "MAL     $guion: salen $salen errores y se esperaban $esperados (código $codigo)"
-    grep -A3 "Uncaught" <<< "$salida" | cut -c1-200 | sed 's/^/          /'
+    { grep -A3 "Uncaught" <<< "$salida"; tail -3 <<< "$salida"; } | cut -c1-200 | sed 's/^/          /'
     malos+=("$guion")
   fi
 done
