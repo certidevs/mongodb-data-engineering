@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
 # TLS, cifrado en reposo y auditoría en MongoDB: las órdenes de la lección, en orden.
 # Cópialas de una en una en una terminal abierta en esta carpeta.
+# No están `uv init` ni `uv add`: el entorno ya lo has preparado con `uv sync`.
 
 # === Lo que ve quien escucha la red ===
 
 docker compose up -d --wait
 docker compose exec mongodb mongosh --quiet --file /datos/cargar.js
 
-uv init --bare
-uv add pymongo
 uv run python espia.py
 
 # === Un certificado de pruebas y requireTLS ===

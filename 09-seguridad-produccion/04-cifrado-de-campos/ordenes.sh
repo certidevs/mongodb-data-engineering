@@ -1,15 +1,12 @@
 #!/usr/bin/env bash
 # Cifrado de campos en el cliente: las órdenes de la lección, en orden.
 # Cópialas de una en una en una terminal abierta en esta carpeta.
+# No están `uv init` ni `uv add`: el entorno ya lo has preparado con `uv sync`.
 
 # === Cifrar antes de enviar ===
 
 docker compose up -d --wait
 docker compose exec mongodb mongosh --quiet --file /datos/cargar.js
-mkdir cifrado
-cd cifrado
-uv init --bare
-uv add "pymongo[encryption]"
 
 # === La clave maestra y la clave de datos ===
 

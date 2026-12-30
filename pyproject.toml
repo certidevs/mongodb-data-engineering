@@ -6,7 +6,7 @@ requires-python = ">=3.12,<3.15"
 dependencies = [
     "fastembed>=0.7",
     "pandas>=2.2",
-    "pymongo>=4.10",
+    "pymongo[encryption]>=4.10",
     "pymongoarrow>=1.16",
     "tzdata>=2024.1",
 ]

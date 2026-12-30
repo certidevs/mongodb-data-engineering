@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Copias de seguridad y restauración: las órdenes de la lección, en orden.
 # Cópialas de una en una en una terminal abierta en esta carpeta.
+# No están `uv init` ni `uv add`: el entorno ya lo has preparado con `uv sync`.
 
 # === La copia de anoche ===
 
@@ -23,8 +24,6 @@ docker compose exec -T mongodb mongorestore --gzip --archive \
 
 # === Una copia que no se ha restaurado no cuenta ===
 
-uv init --bare
-uv add pymongo
 uv run python comprobar_copia.py
 
 # === Una base que no para de escribir ===

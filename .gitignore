@@ -12,6 +12,8 @@ datos/LEEME.txt
 /compose.yaml
 
 # Ficheros que generan las lecciones y las prácticas
+clave_maestra.bin
+copias/
 __pycache__/
 *.py[cod]
 .pytest_cache/
